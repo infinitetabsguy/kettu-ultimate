@@ -3103,7 +3103,10 @@
       var [colorKey, alpha] = alphaMap[key];
       if (!rawColors2[colorKey])
         continue;
-      rawColors2[key] = (0, import_chroma_js.default)(rawColors2[colorKey]).alpha(alpha).hex();
+      try {
+        rawColors2[key] = (0, import_chroma_js.default)(rawColors2[colorKey]).alpha(alpha).hex();
+      } catch (e) {
+      }
     }
     return rawColors2;
   }
@@ -3113,8 +3116,14 @@
     if (colorString.toLowerCase() === "transparent") {
       return "#00000000";
     }
-    if (import_chroma_js.default.valid(colorString))
-      return (0, import_chroma_js.default)(colorString).hex();
+    if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(colorString)) {
+      return colorString;
+    }
+    try {
+      if (import_chroma_js.default.valid(colorString))
+        return (0, import_chroma_js.default)(colorString).hex();
+    } catch (e) {
+    }
     var color2 = Number((0, import_react_native3.processColor)(colorString));
     return import_chroma_js.default.rgb(
       color2 >> 16 & 255,
@@ -3144,24 +3153,67 @@
     if (settings.safeMode?.enabled)
       return;
     var internalDef = colorManifest ? parseColorManifest(colorManifest) : null;
+    var currentStoreTheme = typeof ThemeStore?.theme === "string" ? ThemeStore.theme : "darker";
     var ref = Object.assign(_colorRef, {
       current: internalDef,
       key: `bn-theme-${++_inc}`,
-      lastSetDiscordTheme: !ThemeStore.theme.startsWith("bn-theme-") ? ThemeStore.theme : _colorRef.lastSetDiscordTheme
+      lastSetDiscordTheme: !currentStoreTheme.startsWith("bn-theme-") ? currentStoreTheme : _colorRef.lastSetDiscordTheme
     });
     if (internalDef != null) {
-      tokenRef2.Theme[ref.key.toUpperCase()] = ref.key;
-      FormDivider.DIVIDER_COLORS[ref.key] = FormDivider.DIVIDER_COLORS[ref.current.reference];
-      Object.keys(tokenRef2.Shadow).forEach((k) => tokenRef2.Shadow[k][ref.key] = tokenRef2.Shadow[k][ref.current.reference]);
-      Object.keys(tokenRef2.SemanticColor).forEach((k) => {
-        tokenRef2.SemanticColor[k][ref.key] = {
-          ...tokenRef2.SemanticColor[k][ref.current.reference]
-        };
-      });
+      var baseRef = ref.current.reference;
+      try {
+        if (tokenRef2?.Theme) {
+          tokenRef2.Theme[ref.key.toUpperCase()] = ref.key;
+        }
+      } catch (e) {
+      }
+      try {
+        if (FormDivider?.DIVIDER_COLORS) {
+          FormDivider.DIVIDER_COLORS[ref.key] = FormDivider.DIVIDER_COLORS[baseRef] ?? FormDivider.DIVIDER_COLORS.darker ?? FormDivider.DIVIDER_COLORS.dark;
+        }
+      } catch (e) {
+      }
+      try {
+        if (tokenRef2?.Shadow) {
+          Object.keys(tokenRef2.Shadow).forEach((k) => {
+            var shadowObj = tokenRef2.Shadow[k];
+            if (shadowObj) {
+              shadowObj[ref.key] = shadowObj[baseRef] ?? shadowObj.darker ?? shadowObj.dark;
+            }
+          });
+        }
+      } catch (e) {
+      }
+      try {
+        if (tokenRef2?.SemanticColor) {
+          Object.keys(tokenRef2.SemanticColor).forEach((k) => {
+            var semObj = tokenRef2.SemanticColor[k];
+            var base = semObj?.[baseRef] ?? semObj?.darker ?? semObj?.dark;
+            if (semObj && base) {
+              semObj[ref.key] = {
+                ...base
+              };
+            }
+          });
+        }
+      } catch (e) {
+      }
     }
     if (update) {
-      AppearanceManager.setShouldSyncAppearanceSettings(false);
-      AppearanceManager.updateTheme(internalDef != null ? ref.key : ref.lastSetDiscordTheme);
+      var nextThemeKey = internalDef != null ? ref.key : ref.lastSetDiscordTheme;
+      var nextNativeTheme = internalDef != null ? ref.current.reference : ref.lastSetDiscordTheme;
+      try {
+        AppearanceManager?.setShouldSyncAppearanceSettings?.(false);
+      } catch (e) {
+      }
+      try {
+        AppearanceManager?.updateTheme?.(nextThemeKey);
+      } catch (e) {
+      }
+      try {
+        NativeThemeModule?.updateTheme?.(nextNativeTheme);
+      } catch (e) {
+      }
     }
   }
   var tokenRef2, origRawColor, AppearanceManager, ThemeStore, FormDivider, _inc, _colorRef;
@@ -3170,13 +3222,14 @@
       "use strict";
       init_asyncIteratorSymbol();
       init_promiseAllSettled();
+      init_modules();
       init_settings();
       init_metro();
       init_parser();
       tokenRef2 = findByProps("SemanticColor");
-      origRawColor = {
+      origRawColor = tokenRef2?.RawColor ? {
         ...tokenRef2.RawColor
-      };
+      } : {};
       AppearanceManager = findByPropsLazy("updateTheme");
       ThemeStore = findByStoreNameLazy("ThemeStore");
       FormDivider = findByPropsLazy("DIVIDER_COLORS");
@@ -3260,83 +3313,174 @@
   });
 
   // src/lib/addons/themes/colors/patches/resolver.ts
+  function matchesActiveThemeArg(argTheme) {
+    if (!_colorRef.current || typeof argTheme !== "string")
+      return false;
+    if (argTheme === _colorRef.key)
+      return true;
+    var ref = _colorRef.current.reference;
+    if (ref === "light")
+      return argTheme === "light";
+    return DARK_THEME_VALUES.has(argTheme);
+  }
   function patchDefinitionAndResolver() {
-    var callback = ([theme]) => theme === _colorRef.key ? [
-      _colorRef.current.reference
-    ] : void 0;
-    Object.defineProperty(themeTypes, "DARKER", {
-      configurable: true,
-      enumerable: true,
-      get: () => _colorRef.current?.reference === "darker" ? _colorRef.key : origDarker
-    });
-    Object.defineProperty(themeTypes, "LIGHT", {
-      configurable: true,
-      enumerable: true,
-      get: () => _colorRef.current?.reference === "light" ? _colorRef.key : origLight
-    });
-    Object.keys(tokenReference.RawColor).forEach((key) => {
-      Object.defineProperty(tokenReference.RawColor, key, {
-        configurable: true,
-        enumerable: true,
-        get: () => {
-          var ret = _colorRef.current?.raw[key];
-          if (ret)
-            return ret;
-          return origRawColor2[key];
+    var callback = ([theme]) => {
+      if (!_colorRef.current)
+        return void 0;
+      if (theme === _colorRef.key)
+        return [
+          _colorRef.current.reference
+        ];
+      if (_colorRef.current.reference === "darker" && DARK_THEME_VALUES.has(theme)) {
+        return [
+          "darker"
+        ];
+      }
+      return void 0;
+    };
+    var savedThemeTypes = {};
+    if (themeTypes) {
+      var _loop2 = function(key2) {
+        if (key2 in themeTypes) {
+          savedThemeTypes[key2] = themeTypes[key2];
+          try {
+            Object.defineProperty(themeTypes, key2, {
+              configurable: true,
+              enumerable: true,
+              get: () => _colorRef.current?.reference === "darker" ? _colorRef.key : savedThemeTypes[key2]
+            });
+          } catch (e) {
+          }
+        }
+      };
+      for (var key of DARK_THEME_KEYS)
+        _loop2(key);
+      if ("LIGHT" in themeTypes) {
+        savedThemeTypes.LIGHT = themeTypes.LIGHT;
+        try {
+          Object.defineProperty(themeTypes, "LIGHT", {
+            configurable: true,
+            enumerable: true,
+            get: () => _colorRef.current?.reference === "light" ? _colorRef.key : savedThemeTypes.LIGHT
+          });
+        } catch (e) {
+        }
+      }
+    }
+    if (tokenReference?.RawColor) {
+      Object.keys(tokenReference.RawColor).forEach((key2) => {
+        try {
+          Object.defineProperty(tokenReference.RawColor, key2, {
+            configurable: true,
+            enumerable: true,
+            get: () => {
+              var ret = _colorRef.current?.raw[key2];
+              if (ret)
+                return ret;
+              return origRawColor2[key2];
+            }
+          });
+        } catch (e) {
         }
       });
-    });
-    var unpatches2 = [
-      before("updateTheme", NativeThemeModule, callback),
-      instead("resolveSemanticColor", tokenReference.default.meta ?? tokenReference.default.internal, (args, orig) => {
-        if (!_colorRef.current)
-          return orig(...args);
-        if (args[0] !== _colorRef.key)
-          return orig(...args);
-        args[0] = _colorRef.current.reference;
-        var [name, colorDef] = extractInfo(_colorRef.current.reference, args[1]);
-        var semanticDef = _colorRef.current.semantic[name];
-        if (!semanticDef && _colorRef.current.spec === 2 && name in SEMANTIC_FALLBACK_MAP) {
-          semanticDef = _colorRef.current.semantic[SEMANTIC_FALLBACK_MAP[name]];
-        }
-        if (semanticDef?.value) {
-          return semanticDef.opacity === 1 ? semanticDef.value : (0, import_chroma_js3.default)(semanticDef.value).alpha(semanticDef.opacity).hex();
-        }
-        var rawValue = _colorRef.current.raw[colorDef.raw];
-        if (rawValue) {
-          return colorDef.opacity === 1 ? rawValue : (0, import_chroma_js3.default)(rawValue).alpha(colorDef.opacity).hex();
-        }
+    }
+    var resolveHandler = (args, orig) => {
+      if (!_colorRef.current)
         return orig(...args);
-      }),
-      () => {
-        Object.defineProperty(themeTypes, "DARKER", {
-          configurable: true,
-          writable: true,
-          value: origDarker
-        });
-        Object.defineProperty(themeTypes, "LIGHT", {
-          configurable: true,
-          writable: true,
-          value: origLight
-        });
-        Object.defineProperty(tokenReference, "RawColor", {
-          configurable: true,
-          writable: true,
-          value: origRawColor2
-        });
+      if (!matchesActiveThemeArg(args[0]))
+        return orig(...args);
+      var origThemeArg = args[0];
+      args[0] = _colorRef.current.reference;
+      try {
+        var [name, colorDef] = extractInfo(_colorRef.current.reference, args[1]);
+        if (name) {
+          var semanticDef = _colorRef.current.semantic[name];
+          if (!semanticDef && _colorRef.current.spec === 2 && name in SEMANTIC_FALLBACK_MAP) {
+            semanticDef = _colorRef.current.semantic[SEMANTIC_FALLBACK_MAP[name]];
+          }
+          if (semanticDef?.value) {
+            return semanticDef.opacity === 1 ? semanticDef.value : (0, import_chroma_js3.default)(semanticDef.value).alpha(semanticDef.opacity).hex();
+          }
+          var rawKey = colorDef?.raw;
+          var rawValue = rawKey ? _colorRef.current.raw[rawKey] : void 0;
+          if (rawValue) {
+            return (colorDef?.opacity ?? 1) === 1 ? rawValue : (0, import_chroma_js3.default)(rawValue).alpha(colorDef.opacity).hex();
+          }
+        }
+      } catch (e) {
+        args[0] = origThemeArg === _colorRef.key ? _colorRef.current.reference : origThemeArg;
       }
-    ];
-    return () => unpatches2.forEach((p) => p());
+      return orig(...args);
+    };
+    var unpatches2 = [];
+    try {
+      if (NativeThemeModule?.updateTheme) {
+        unpatches2.push(before("updateTheme", NativeThemeModule, callback));
+      }
+    } catch (e) {
+    }
+    var resolverTargets = [
+      tokenReference?.default?.meta,
+      tokenReference?.default?.internal,
+      tokenReference?.default
+    ].filter((t, i, arr) => t && typeof t.resolveSemanticColor === "function" && arr.indexOf(t) === i);
+    for (var target of resolverTargets) {
+      try {
+        unpatches2.push(instead("resolveSemanticColor", target, resolveHandler));
+      } catch (e) {
+      }
+    }
+    unpatches2.push(() => {
+      if (themeTypes) {
+        for (var [key2, val] of Object.entries(savedThemeTypes)) {
+          try {
+            Object.defineProperty(themeTypes, key2, {
+              configurable: true,
+              writable: true,
+              value: val
+            });
+          } catch (e) {
+          }
+        }
+      }
+      if (tokenReference) {
+        try {
+          Object.defineProperty(tokenReference, "RawColor", {
+            configurable: true,
+            writable: true,
+            value: origRawColor2
+          });
+        } catch (e) {
+        }
+      }
+    });
+    return () => unpatches2.forEach((p) => {
+      try {
+        p();
+      } catch (e) {
+      }
+    });
   }
   function extractInfo(themeName, colorObj) {
-    var propName = colorObj[extractInfo._sym ??= Object.getOwnPropertySymbols(colorObj)[0]];
-    var colorDef = tokenReference.SemanticColor[propName];
+    if (!colorObj || typeof colorObj !== "object")
+      return [
+        void 0,
+        void 0
+      ];
+    var sym = extractInfo._sym ??= Object.getOwnPropertySymbols(colorObj)[0];
+    var propName = sym ? colorObj[sym] : void 0;
+    if (!propName)
+      return [
+        void 0,
+        void 0
+      ];
+    var colorDef = tokenReference?.SemanticColor?.[propName];
     return [
       propName,
-      colorDef[themeName]
+      colorDef?.[themeName] ?? colorDef?.darker ?? colorDef?.dark
     ];
   }
-  var import_chroma_js3, tokenReference, themeTypes, origRawColor2, origDarker, origLight, SEMANTIC_FALLBACK_MAP;
+  var import_chroma_js3, tokenReference, themeTypes, origRawColor2, DARK_THEME_KEYS, DARK_THEME_VALUES, SEMANTIC_FALLBACK_MAP;
   var init_resolver = __esm({
     "src/lib/addons/themes/colors/patches/resolver.ts"() {
       "use strict";
@@ -3349,11 +3493,21 @@
       import_chroma_js3 = __toESM(require_chroma_js());
       tokenReference = findByProps("SemanticColor");
       themeTypes = findByProps("ThemeTypes")?.ThemeTypes;
-      origRawColor2 = {
+      origRawColor2 = tokenReference?.RawColor ? {
         ...tokenReference.RawColor
-      };
-      origDarker = themeTypes.DARKER;
-      origLight = themeTypes.LIGHT;
+      } : {};
+      DARK_THEME_KEYS = [
+        "DARK",
+        "DARKER",
+        "MIDNIGHT",
+        "AMOLED"
+      ];
+      DARK_THEME_VALUES = /* @__PURE__ */ new Set([
+        "dark",
+        "darker",
+        "midnight",
+        "amoled"
+      ]);
       SEMANTIC_FALLBACK_MAP = {
         "BG_BACKDROP": "BACKGROUND_FLOATING",
         "BG_BASE_PRIMARY": "BACKGROUND_PRIMARY",
@@ -3562,25 +3716,65 @@
   }
   function applyLocalTheme(id, data) {
     return _async_to_generator(function* () {
-      var plainData = JSON.parse(JSON.stringify({
-        ...data,
-        spec: 2
-      }));
-      var processed = processData(plainData);
+      var cleanSem = {};
+      if (data.semanticColors) {
+        for (var [k, arr] of Object.entries(data.semanticColors)) {
+          if (!Array.isArray(arr))
+            continue;
+          var validStrings = arr.filter((v3) => typeof v3 === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v3));
+          if (validStrings.length > 0) {
+            cleanSem[k] = validStrings.length >= 2 ? validStrings.slice(0, 2) : [
+              validStrings[0],
+              validStrings[0]
+            ];
+          }
+        }
+      }
+      var cleanRaw = {};
+      if (data.rawColors) {
+        for (var [k1, v2] of Object.entries(data.rawColors)) {
+          if (typeof v2 === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v2)) {
+            cleanRaw[k1] = v2;
+          }
+        }
+        if (import_react_native5.Platform.OS === "android") {
+          try {
+            applyAndroidAlphaKeys(cleanRaw);
+          } catch (e) {
+          }
+        }
+      }
+      var plainData = {
+        spec: 2,
+        name: data.name || "Theme Studio Look",
+        description: data.description || "Crafted in Kettu Ultimate Theme Studio",
+        authors: data.authors || [
+          {
+            name: "Theme Studio"
+          }
+        ],
+        semanticColors: cleanSem,
+        rawColors: cleanRaw,
+        ...data.background?.url ? {
+          background: {
+            ...data.background
+          }
+        } : {}
+      };
       var plainTheme = {
         id,
         selected: true,
-        data: JSON.parse(JSON.stringify(processed))
+        data: plainData
       };
       themes[id] = JSON.parse(JSON.stringify(plainTheme));
-      Object.keys(themes).forEach((k) => {
-        if (themes[k])
-          themes[k].selected = k === id;
-      });
-      updateBunnyColor(JSON.parse(JSON.stringify(plainTheme.data)), {
-        update: true
+      Object.keys(themes).forEach((k2) => {
+        if (themes[k2])
+          themes[k2].selected = k2 === id;
       });
       yield writeThemeToNative(plainTheme);
+      updateBunnyColor(JSON.parse(JSON.stringify(plainData)), {
+        update: true
+      });
     })();
   }
   function updateThemes() {
@@ -3610,6 +3804,16 @@
         yield awaitStorage(themes);
         var currentTheme = getCurrentTheme() ?? getThemeFromLoader();
         initColors(currentTheme?.data ?? null);
+        if (currentTheme?.data) {
+          setTimeout(() => {
+            try {
+              updateBunnyColor(JSON.parse(JSON.stringify(currentTheme.data)), {
+                update: true
+              });
+            } catch (e) {
+            }
+          }, 350);
+        }
         updateThemes().catch((e) => console.error("Failed to update themes", e));
       } catch (e) {
         console.error("Failed to initialize themes", e);
@@ -5157,7 +5361,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.1";
+      versionHash = "Ultimate v1.2";
     }
   });
 
@@ -8738,6 +8942,7 @@
       try {
         yield applyStudioLook(clean, id);
         if (reloadAfter) {
+          yield new Promise((resolve) => setTimeout(resolve, 150));
           BundleUpdaterManager.reload();
           return;
         }
@@ -15961,7 +16166,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.1"})`
+          useTrailing: () => `(${"Ultimate v1.2"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -16486,7 +16691,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${ClientInfoManager.getConstants().Build}`,
-          `Kettu: ${"Ultimate v1.1"}`,
+          `Kettu: ${"Ultimate v1.2"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
