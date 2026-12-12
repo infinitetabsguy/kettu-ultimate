@@ -1329,7 +1329,7 @@
           return value;
         },
         set(target3, prop, value) {
-          if (typeof value === "object") {
+          if (value !== null && typeof value === "object") {
             if (childrens.has(value)) {
               target3[prop] = childrens.get(value);
             } else {
@@ -3562,16 +3562,25 @@
   }
   function applyLocalTheme(id, data) {
     return _async_to_generator(function* () {
-      var processed = processData({
+      var plainData = JSON.parse(JSON.stringify({
         ...data,
         spec: 2
-      });
-      themes[id] = {
+      }));
+      var processed = processData(plainData);
+      var plainTheme = {
         id,
         selected: true,
-        data: processed
+        data: JSON.parse(JSON.stringify(processed))
       };
-      yield selectTheme(themes[id], true);
+      themes[id] = JSON.parse(JSON.stringify(plainTheme));
+      Object.keys(themes).forEach((k) => {
+        if (themes[k])
+          themes[k].selected = k === id;
+      });
+      updateBunnyColor(JSON.parse(JSON.stringify(plainTheme.data)), {
+        update: true
+      });
+      yield writeThemeToNative(plainTheme);
     })();
   }
   function updateThemes() {
@@ -3598,7 +3607,8 @@
           writeFile("../vendetta_theme.json", "null");
         }
         yield awaitStorage2(colorsPref);
-        var currentTheme = getThemeFromLoader();
+        yield awaitStorage(themes);
+        var currentTheme = getCurrentTheme() ?? getThemeFromLoader();
         initColors(currentTheme?.data ?? null);
         updateThemes().catch((e) => console.error("Failed to update themes", e));
       } catch (e) {
@@ -5147,7 +5157,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.0";
+      versionHash = "Ultimate v1.1";
     }
   });
 
@@ -6749,6 +6759,143 @@
     }
   });
 
+  // src/core/ultimate/colorMath.ts
+  function clamp(n, min, max) {
+    return Math.max(min, Math.min(max, n));
+  }
+  function toHexByte(n) {
+    return clamp(Math.round(n), 0, 255).toString(16).padStart(2, "0").toUpperCase();
+  }
+  function isValidHex6(input) {
+    return /^#[0-9a-fA-F]{6}$/.test(input.trim());
+  }
+  function normalizeHex6(input, fallback) {
+    if (typeof input !== "string")
+      return fallback;
+    var t = input.trim();
+    var withHash = t.startsWith("#") ? t : `#${t}`;
+    if (/^#[0-9a-fA-F]{6}$/.test(withHash))
+      return withHash.toUpperCase();
+    if (/^#[0-9a-fA-F]{8}$/.test(withHash))
+      return withHash.slice(0, 7).toUpperCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(withHash)) {
+      var r = withHash[1];
+      var g2 = withHash[2];
+      var b3 = withHash[3];
+      return `#${r}${r}${g2}${g2}${b3}${b3}`.toUpperCase();
+    }
+    return fallback;
+  }
+  function hexToRgb(hex, fallback = {
+    r: 7,
+    g: 9,
+    b: 16
+  }) {
+    var clean = normalizeHex6(hex, "");
+    if (!clean)
+      return fallback;
+    return {
+      r: parseInt(clean.slice(1, 3), 16),
+      g: parseInt(clean.slice(3, 5), 16),
+      b: parseInt(clean.slice(5, 7), 16)
+    };
+  }
+  function rgbToHex(r, g2, b3) {
+    return `#${toHexByte(r)}${toHexByte(g2)}${toHexByte(b3)}`;
+  }
+  function hexWithAlpha(hex, alpha, fallback = "#FFFFFF18") {
+    var clean = normalizeHex6(hex, "");
+    if (!clean)
+      return fallback;
+    var a = toHexByte(clamp(alpha, 0, 1) * 255);
+    return `${clean}${a}`;
+  }
+  function rgbaCss(hex, alpha) {
+    var { r, g: g2, b: b3 } = hexToRgb(hex);
+    return `rgba(${r}, ${g2}, ${b3}, ${clamp(alpha, 0, 1).toFixed(3)})`;
+  }
+  function mixHex(hex1, hex2, ratio) {
+    var t = clamp(ratio, 0, 1);
+    var c1 = hexToRgb(hex1);
+    var c2 = hexToRgb(hex2);
+    return rgbToHex(c1.r + (c2.r - c1.r) * t, c1.g + (c2.g - c1.g) * t, c1.b + (c2.b - c1.b) * t);
+  }
+  function hexToHsv(hex) {
+    var { r, g: g2, b: b3 } = hexToRgb(hex);
+    var rn = r / 255;
+    var gn = g2 / 255;
+    var bn = b3 / 255;
+    var max = Math.max(rn, gn, bn);
+    var min = Math.min(rn, gn, bn);
+    var d = max - min;
+    var h = 0;
+    if (d !== 0) {
+      if (max === rn) {
+        h = (gn - bn) / d % 6;
+      } else if (max === gn) {
+        h = (bn - rn) / d + 2;
+      } else {
+        h = (rn - gn) / d + 4;
+      }
+      h *= 60;
+      if (h < 0)
+        h += 360;
+    }
+    var s = max === 0 ? 0 : d / max;
+    var v2 = max;
+    return {
+      h,
+      s,
+      v: v2
+    };
+  }
+  function hsvToHex(h, s, v2) {
+    var hh = (h % 360 + 360) % 360;
+    var ss = clamp(s, 0, 1);
+    var vv = clamp(v2, 0, 1);
+    var c2 = vv * ss;
+    var x2 = c2 * (1 - Math.abs(hh / 60 % 2 - 1));
+    var m2 = vv - c2;
+    var r1 = 0, g1 = 0, b1 = 0;
+    if (hh < 60) {
+      r1 = c2;
+      g1 = x2;
+      b1 = 0;
+    } else if (hh < 120) {
+      r1 = x2;
+      g1 = c2;
+      b1 = 0;
+    } else if (hh < 180) {
+      r1 = 0;
+      g1 = c2;
+      b1 = x2;
+    } else if (hh < 240) {
+      r1 = 0;
+      g1 = x2;
+      b1 = c2;
+    } else if (hh < 300) {
+      r1 = x2;
+      g1 = 0;
+      b1 = c2;
+    } else {
+      r1 = c2;
+      g1 = 0;
+      b1 = x2;
+    }
+    return rgbToHex((r1 + m2) * 255, (g1 + m2) * 255, (b1 + m2) * 255);
+  }
+  function nudgeBrightness(hex, deltaV) {
+    var { h, s, v: v2 } = hexToHsv(hex);
+    return hsvToHex(h, s, clamp(v2 + deltaV, 0, 1));
+  }
+  var init_colorMath = __esm({
+    "src/core/ultimate/colorMath.ts"() {
+      "use strict";
+      init_asyncIteratorSymbol();
+      init_promiseAllSettled();
+    }
+  });
+
   // src/core/ultimate/storage.ts
   function initUltimateStorage() {
     return _async_to_generator(function* () {
@@ -6757,55 +6904,105 @@
     })();
   }
   function ensureUltimateDefaults() {
-    if (!ultimateStore.draft || !ultimateStore.draft.colors) {
-      ultimateStore.draft = {
-        ...DEFAULT_DRAFT_LOOK,
-        colors: {
-          ...DEFAULT_DRAFT_LOOK.colors
-        },
-        wallpaper: {
-          ...DEFAULT_DRAFT_LOOK.wallpaper
-        }
-      };
-    }
-    if (!ultimateStore.draft.wallpaper) {
-      ultimateStore.draft.wallpaper = {
-        url: "",
-        blur: 6,
-        opacity: 0.45
-      };
-    }
-    if (!Array.isArray(ultimateStore.savedLooks)) {
-      ultimateStore.savedLooks = [];
-    }
-    if (!ultimateStore.comfort) {
-      ultimateStore.comfort = {
-        cleanLinks: true,
-        hideGiftButton: false,
-        hideShopQuests: false
-      };
+    try {
+      if (typeof ultimateStore.activeLookId !== "string") {
+        ultimateStore.activeLookId = "";
+      }
+      if (!ultimateStore.draft || !ultimateStore.draft.colors) {
+        ultimateStore.draft = cloneLook(DEFAULT_DRAFT_LOOK);
+      }
+      if (!ultimateStore.draft.wallpaper) {
+        ultimateStore.draft.wallpaper = {
+          url: "",
+          blur: 6,
+          opacity: 0.45
+        };
+      }
+      if (!Array.isArray(ultimateStore.savedLooks)) {
+        ultimateStore.savedLooks = [];
+      }
+      if (!ultimateStore.comfort) {
+        ultimateStore.comfort = {
+          cleanLinks: true,
+          hideGiftButton: false,
+          hideShopQuests: false
+        };
+      }
+    } catch (e) {
     }
   }
   function cloneLook(look) {
+    var d = DEFAULT_DRAFT_LOOK;
+    var c2 = look?.colors ?? d.colors;
+    var w = look?.wallpaper ?? d.wallpaper;
     return {
-      name: String(look.name || "Custom Look"),
-      baseMode: look.baseMode === "light" ? "light" : "dark",
+      name: typeof look?.name === "string" && look.name.trim() ? look.name : d.name,
+      baseMode: look?.baseMode === "light" ? "light" : "dark",
       colors: {
-        chatBg: look.colors.chatBg,
-        surfaceBg: look.colors.surfaceBg,
-        elevatedBg: look.colors.elevatedBg,
-        inputBg: look.colors.inputBg,
-        accent: look.colors.accent,
-        textPrimary: look.colors.textPrimary,
-        textMuted: look.colors.textMuted,
-        mentionGlow: look.colors.mentionGlow
+        chatBg: normalizeHex6(c2.chatBg, d.colors.chatBg),
+        surfaceBg: normalizeHex6(c2.surfaceBg, d.colors.surfaceBg),
+        elevatedBg: normalizeHex6(c2.elevatedBg, d.colors.elevatedBg),
+        inputBg: normalizeHex6(c2.inputBg, d.colors.inputBg),
+        accent: normalizeHex6(c2.accent, d.colors.accent),
+        textPrimary: normalizeHex6(c2.textPrimary, d.colors.textPrimary),
+        textMuted: normalizeHex6(c2.textMuted, d.colors.textMuted),
+        mentionGlow: normalizeHex6(c2.mentionGlow, d.colors.mentionGlow)
       },
       wallpaper: {
-        url: look.wallpaper?.url ?? "",
-        blur: typeof look.wallpaper?.blur === "number" ? look.wallpaper.blur : 6,
-        opacity: typeof look.wallpaper?.opacity === "number" ? look.wallpaper.opacity : 0.45
+        url: typeof w?.url === "string" ? w.url : "",
+        blur: typeof w?.blur === "number" ? w.blur : 6,
+        opacity: typeof w?.opacity === "number" ? w.opacity : 0.45
       }
     };
+  }
+  function readDraftSafe() {
+    try {
+      return cloneLook(ultimateStore.draft);
+    } catch (e) {
+      return cloneLook(DEFAULT_DRAFT_LOOK);
+    }
+  }
+  function readActiveLookIdSafe() {
+    try {
+      return typeof ultimateStore.activeLookId === "string" ? ultimateStore.activeLookId : "";
+    } catch (e) {
+      return "";
+    }
+  }
+  function readSavedLooksSafe() {
+    try {
+      if (!Array.isArray(ultimateStore.savedLooks))
+        return [];
+      return ultimateStore.savedLooks.map((item, idx) => ({
+        ...cloneLook(item),
+        id: typeof item?.id === "string" && item.id ? item.id : `look-${idx}`,
+        createdAt: Number(item?.createdAt) || Date.now()
+      }));
+    } catch (e) {
+      return [];
+    }
+  }
+  function persistDraftSafe(look) {
+    try {
+      ultimateStore.draft = cloneLook(look);
+    } catch (e) {
+    }
+  }
+  function persistActiveLookIdSafe(id) {
+    try {
+      ultimateStore.activeLookId = id || "";
+    } catch (e) {
+    }
+  }
+  function persistSavedLooksSafe(list) {
+    try {
+      ultimateStore.savedLooks = list.map((item) => ({
+        ...cloneLook(item),
+        id: item.id,
+        createdAt: item.createdAt
+      }));
+    } catch (e) {
+    }
   }
   function utf8ToBytes(str) {
     var out = [];
@@ -6856,11 +7053,11 @@
       var a = bytes[i];
       var b3 = i + 1 < bytes.length ? bytes[i + 1] : 0;
       var c2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
-      var triple = a << 16 | b3 << 8 | c2;
-      out += B64_CHARS[triple >> 18 & 63];
-      out += B64_CHARS[triple >> 12 & 63];
-      out += i + 1 < bytes.length ? B64_CHARS[triple >> 6 & 63] : "=";
-      out += i + 2 < bytes.length ? B64_CHARS[triple & 63] : "=";
+      var triple2 = a << 16 | b3 << 8 | c2;
+      out += B64_CHARS[triple2 >> 18 & 63];
+      out += B64_CHARS[triple2 >> 12 & 63];
+      out += i + 1 < bytes.length ? B64_CHARS[triple2 >> 6 & 63] : "=";
+      out += i + 2 < bytes.length ? B64_CHARS[triple2 & 63] : "=";
     }
     return out;
   }
@@ -6882,33 +7079,20 @@
     }
     return bytesToUtf8(bytes);
   }
-  function sanitizeHex(val, fallback) {
-    return typeof val === "string" && HEX_RE.test(val.trim()) ? val.trim().toUpperCase() : fallback;
-  }
   function validateStudioLook(raw) {
     if (!raw || typeof raw !== "object" || !raw.colors || typeof raw.colors !== "object") {
       throw new Error("This doesn't look like a valid Theme Studio Look code.");
     }
-    var d = DEFAULT_DRAFT_LOOK.colors;
-    return {
+    return cloneLook({
       name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 48) : "Shared Look",
       baseMode: raw.baseMode === "light" ? "light" : "dark",
-      colors: {
-        chatBg: sanitizeHex(raw.colors.chatBg, d.chatBg),
-        surfaceBg: sanitizeHex(raw.colors.surfaceBg, d.surfaceBg),
-        elevatedBg: sanitizeHex(raw.colors.elevatedBg, d.elevatedBg),
-        inputBg: sanitizeHex(raw.colors.inputBg, d.inputBg),
-        accent: sanitizeHex(raw.colors.accent, d.accent),
-        textPrimary: sanitizeHex(raw.colors.textPrimary, d.textPrimary),
-        textMuted: sanitizeHex(raw.colors.textMuted, d.textMuted),
-        mentionGlow: sanitizeHex(raw.colors.mentionGlow, d.mentionGlow)
-      },
+      colors: raw.colors,
       wallpaper: {
         url: typeof raw.wallpaper?.url === "string" ? raw.wallpaper.url.trim() : "",
         blur: typeof raw.wallpaper?.blur === "number" ? Math.max(0, Math.min(24, raw.wallpaper.blur)) : 6,
         opacity: typeof raw.wallpaper?.opacity === "number" ? Math.max(0.05, Math.min(0.95, raw.wallpaper.opacity)) : 0.45
       }
-    };
+    });
   }
   function encodeLookShareCode(look) {
     return LOOK_PREFIX + encodeBase64(JSON.stringify(cloneLook(look)));
@@ -6926,13 +7110,9 @@
     var payload = {
       version: 1,
       exportedAt: Date.now(),
-      activeLookId: ultimateStore.activeLookId ?? null,
-      draft: cloneLook(ultimateStore.draft),
-      savedLooks: (ultimateStore.savedLooks ?? []).map((s) => ({
-        ...cloneLook(s),
-        id: String(s.id),
-        createdAt: Number(s.createdAt) || Date.now()
-      })),
+      activeLookId: readActiveLookIdSafe(),
+      draft: readDraftSafe(),
+      savedLooks: readSavedLooksSafe(),
       comfort: {
         cleanLinks: Boolean(ultimateStore.comfort?.cleanLinks),
         hideGiftButton: Boolean(ultimateStore.comfort?.hideGiftButton),
@@ -6959,7 +7139,7 @@
     return {
       version: 1,
       exportedAt: Number(parsed.exportedAt) || Date.now(),
-      activeLookId: typeof parsed.activeLookId === "string" ? parsed.activeLookId : null,
+      activeLookId: typeof parsed.activeLookId === "string" ? parsed.activeLookId : "",
       draft,
       savedLooks,
       comfort: {
@@ -6969,7 +7149,7 @@
       }
     };
   }
-  var DEFAULT_DRAFT_LOOK, ultimateStore, B64_CHARS, LOOK_PREFIX, VAULT_PREFIX, HEX_RE;
+  var DEFAULT_DRAFT_LOOK, ultimateStore, B64_CHARS, LOOK_PREFIX, VAULT_PREFIX;
   var init_storage4 = __esm({
     "src/core/ultimate/storage.ts"() {
       "use strict";
@@ -6977,6 +7157,7 @@
       init_promiseAllSettled();
       init_async_to_generator();
       init_storage();
+      init_colorMath();
       DEFAULT_DRAFT_LOOK = {
         name: "Obsidian Glass",
         baseMode: "dark",
@@ -6997,7 +7178,7 @@
         }
       };
       ultimateStore = wrapSync(createStorage(createMMKVBackend("KETTU_ULTIMATE_V1", {
-        activeLookId: null,
+        activeLookId: "",
         draft: {
           ...DEFAULT_DRAFT_LOOK,
           colors: {
@@ -7017,211 +7198,198 @@
       B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
       LOOK_PREFIX = "KETTU-LOOK-v1:";
       VAULT_PREFIX = "KETTU-VAULT-v1:";
-      HEX_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
     }
   });
 
   // src/core/ultimate/themeEngine.ts
-  function safeHex(color2, fallback) {
-    try {
-      return (0, import_chroma_js4.default)(color2).hex().toUpperCase();
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function safeAlphaHex(color2, alpha, fallback) {
-    try {
-      return (0, import_chroma_js4.default)(color2).alpha(alpha).hex("rgba").toUpperCase();
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function safeMix(c1, c2, ratio, fallback) {
-    try {
-      return import_chroma_js4.default.mix(c1, c2, ratio, "rgb").hex().toUpperCase();
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function pair(hex) {
+  function triple(hex) {
     return [
+      hex,
       hex,
       hex
     ];
   }
-  function nudgeColorBrightness(hex, delta) {
-    try {
-      var c2 = (0, import_chroma_js4.default)(hex);
-      var [h, s, l] = c2.hsl();
-      var nextL = Math.max(0, Math.min(1, (Number.isNaN(l) ? 0.5 : l) + delta));
-      var nextS = Number.isNaN(s) ? 0 : s;
-      var nextH = Number.isNaN(h) ? 0 : h;
-      return import_chroma_js4.default.hsl(nextH, nextS, nextL).hex().toUpperCase();
-    } catch (e) {
-      return hex;
-    }
-  }
   function buildVendettaManifestFromLook(look) {
     var c2 = look.colors;
     var isLight = look.baseMode === "light";
-    var chatBg = safeHex(c2.chatBg, "#070910");
-    var surfaceBg = safeHex(c2.surfaceBg, "#0E121E");
-    var elevatedBg = safeHex(c2.elevatedBg, "#161B2C");
-    var inputBg = safeHex(c2.inputBg, "#141928");
-    var accent = safeHex(c2.accent, "#6B7BFF");
-    var textPrimary = safeHex(c2.textPrimary, "#F2F5FF");
-    var textMuted = safeHex(c2.textMuted, "#8E98B8");
-    var mentionGlow = safeHex(c2.mentionGlow, accent);
-    var accentPressed = safeMix(accent, isLight ? "#000000" : "#000000", 0.18, accent);
-    var cardPressed = safeMix(surfaceBg, textPrimary, 0.08, elevatedBg);
-    var borderSubtle = safeAlphaHex(textPrimary, isLight ? 0.12 : 0.09, "#FFFFFF18");
-    var borderStrong = safeAlphaHex(textPrimary, isLight ? 0.22 : 0.16, "#FFFFFF28");
-    var modFaint = safeAlphaHex(textPrimary, 0.04, "#FFFFFF0A");
-    var modSubtle = safeAlphaHex(textPrimary, 0.08, "#FFFFFF14");
-    var modStrong = safeAlphaHex(textPrimary, 0.14, "#FFFFFF24");
-    var mentionBg = safeAlphaHex(mentionGlow, 0.16, "#6B7BFF29");
-    var mentionHoverBg = safeAlphaHex(mentionGlow, 0.24, "#6B7BFF3D");
-    var mentionFg = isLight ? safeMix(mentionGlow, "#000000", 0.2, mentionGlow) : safeMix(mentionGlow, "#FFFFFF", 0.25, mentionGlow);
-    var sunkenBg = safeMix(chatBg, "#000000", isLight ? 0.04 : 0.25, chatBg);
+    var chatBg = normalizeHex6(c2.chatBg, "#070910");
+    var surfaceBg = normalizeHex6(c2.surfaceBg, "#0E121E");
+    var elevatedBg = normalizeHex6(c2.elevatedBg, "#161B2C");
+    var inputBg = normalizeHex6(c2.inputBg, "#141928");
+    var accent = normalizeHex6(c2.accent, "#6B7BFF");
+    var textPrimary = normalizeHex6(c2.textPrimary, "#F2F5FF");
+    var textMuted = normalizeHex6(c2.textMuted, "#8E98B8");
+    var mentionGlow = normalizeHex6(c2.mentionGlow, accent);
+    var accentPressed = mixHex(accent, "#000000", 0.18);
+    var cardPressed = mixHex(surfaceBg, textPrimary, 0.08);
+    var borderSubtle = hexWithAlpha(textPrimary, isLight ? 0.12 : 0.09);
+    var borderStrong = hexWithAlpha(textPrimary, isLight ? 0.22 : 0.16);
+    var modFaint = hexWithAlpha(textPrimary, 0.05);
+    var modSubtle = hexWithAlpha(textPrimary, 0.09);
+    var modStrong = hexWithAlpha(textPrimary, 0.15);
+    var mentionBg = hexWithAlpha(mentionGlow, 0.16);
+    var mentionHoverBg = hexWithAlpha(mentionGlow, 0.24);
+    var mentionFg = isLight ? mixHex(mentionGlow, "#000000", 0.2) : mixHex(mentionGlow, "#FFFFFF", 0.25);
+    var sunkenBg = mixHex(chatBg, "#000000", isLight ? 0.05 : 0.3);
     var semanticColors2 = {
       // Primary Chat Canvas
-      BACKGROUND_PRIMARY: pair(chatBg),
-      BG_BASE_PRIMARY: pair(chatBg),
-      CHAT_BACKGROUND: pair(chatBg),
-      HOME_BACKGROUND: pair(chatBg),
-      BACKGROUND_MOBILE_PRIMARY: pair(chatBg),
-      REDESIGN_ONLY_BACKGROUND_DEFAULT: pair(chatBg),
+      BACKGROUND_PRIMARY: triple(chatBg),
+      BG_BASE_PRIMARY: triple(chatBg),
+      CHAT_BACKGROUND: triple(chatBg),
+      HOME_BACKGROUND: triple(chatBg),
+      BACKGROUND_MOBILE_PRIMARY: triple(chatBg),
+      REDESIGN_ONLY_BACKGROUND_DEFAULT: triple(chatBg),
       // Sidebars, Cards, Embeds
-      BACKGROUND_SECONDARY: pair(surfaceBg),
-      BACKGROUND_SECONDARY_ALT: pair(surfaceBg),
-      BG_BASE_SECONDARY: pair(surfaceBg),
-      BACKGROUND_MOBILE_SECONDARY: pair(surfaceBg),
-      CARD_PRIMARY_BG: pair(surfaceBg),
-      CARD_SECONDARY_BG: pair(elevatedBg),
-      CARD_PRIMARY_PRESSED_BG: pair(cardPressed),
-      CARD_SECONDARY_PRESSED_BG: pair(cardPressed),
-      EMBED_BACKGROUND: pair(surfaceBg),
-      EMBED_BACKGROUND_ALTERNATE: pair(elevatedBg),
-      PANEL_BG: pair(surfaceBg),
-      REDESIGN_ONLY_BACKGROUND_SUNKEN: pair(sunkenBg),
-      REDESIGN_ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
-      REDESIGN_ACTIVITY_CARD_BACKGROUND_PRESSED: pair(cardPressed),
-      ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
+      BACKGROUND_SECONDARY: triple(surfaceBg),
+      BACKGROUND_SECONDARY_ALT: triple(surfaceBg),
+      BG_BASE_SECONDARY: triple(surfaceBg),
+      BACKGROUND_MOBILE_SECONDARY: triple(surfaceBg),
+      CARD_PRIMARY_BG: triple(surfaceBg),
+      CARD_SECONDARY_BG: triple(elevatedBg),
+      CARD_PRIMARY_PRESSED_BG: triple(cardPressed),
+      CARD_SECONDARY_PRESSED_BG: triple(cardPressed),
+      EMBED_BACKGROUND: triple(surfaceBg),
+      EMBED_BACKGROUND_ALTERNATE: triple(elevatedBg),
+      PANEL_BG: triple(surfaceBg),
+      REDESIGN_ONLY_BACKGROUND_SUNKEN: triple(sunkenBg),
+      REDESIGN_ACTIVITY_CARD_BACKGROUND: triple(surfaceBg),
+      REDESIGN_ACTIVITY_CARD_BACKGROUND_PRESSED: triple(cardPressed),
+      ACTIVITY_CARD_BACKGROUND: triple(surfaceBg),
       // Elevated Bars, Floating Menus, Modals & Sheets
-      BACKGROUND_TERTIARY: pair(elevatedBg),
-      BG_BASE_TERTIARY: pair(elevatedBg),
-      BACKGROUND_FLOATING: pair(elevatedBg),
-      BACKGROUND_NESTED_FLOATING: pair(elevatedBg),
-      BG_SURFACE_OVERLAY: pair(elevatedBg),
-      BG_SURFACE_OVERLAY_TMP: pair(elevatedBg),
-      BG_SURFACE_RAISED: pair(elevatedBg),
-      BG_BACKDROP: pair(safeAlphaHex(chatBg, 0.72, "#000000B8")),
-      MODAL_BACKGROUND: pair(surfaceBg),
-      MODAL_FOOTER_BACKGROUND: pair(elevatedBg),
-      ALERT_BG: pair(elevatedBg),
-      ACTION_SHEET_GRADIENT_BG: pair(elevatedBg),
-      TOAST_BG: pair(elevatedBg),
-      EXPRESSION_PICKER_BG: pair(surfaceBg),
-      AUTOCOMPLETE_BG: pair(elevatedBg),
-      ANDROID_NAVIGATION_BAR_BACKGROUND: pair(chatBg),
-      YOU_BAR_BG: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_RAISED: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_OVERLAY: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_ACTIVE: pair(cardPressed),
+      BACKGROUND_TERTIARY: triple(elevatedBg),
+      BG_BASE_TERTIARY: triple(elevatedBg),
+      BACKGROUND_FLOATING: triple(elevatedBg),
+      BACKGROUND_NESTED_FLOATING: triple(elevatedBg),
+      BG_SURFACE_OVERLAY: triple(elevatedBg),
+      BG_SURFACE_OVERLAY_TMP: triple(elevatedBg),
+      BG_SURFACE_RAISED: triple(elevatedBg),
+      BG_BACKDROP: triple(hexWithAlpha(chatBg, 0.72)),
+      MODAL_BACKGROUND: triple(surfaceBg),
+      MODAL_FOOTER_BACKGROUND: triple(elevatedBg),
+      ALERT_BG: triple(elevatedBg),
+      ACTION_SHEET_GRADIENT_BG: triple(elevatedBg),
+      TOAST_BG: triple(elevatedBg),
+      EXPRESSION_PICKER_BG: triple(surfaceBg),
+      AUTOCOMPLETE_BG: triple(elevatedBg),
+      ANDROID_NAVIGATION_BAR_BACKGROUND: triple(chatBg),
+      ANDROID_RIPPLE: triple(hexWithAlpha(accent, 0.25)),
+      YOU_BAR_BG: triple(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_RAISED: triple(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_OVERLAY: triple(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_ACTIVE: triple(cardPressed),
       // Message Composer & Inputs
-      CHAT_INPUT_CONTAINER_BACKGROUND: pair(inputBg),
-      CHANNELTEXTAREA_BACKGROUND: pair(inputBg),
-      REDESIGN_CHAT_INPUT_BACKGROUND: pair(inputBg),
-      INPUT_BACKGROUND: pair(inputBg),
-      DEPRECATED_TEXT_INPUT_BG: pair(inputBg),
+      CHAT_INPUT_CONTAINER_BACKGROUND: triple(inputBg),
+      CHANNELTEXTAREA_BACKGROUND: triple(inputBg),
+      REDESIGN_CHAT_INPUT_BACKGROUND: triple(inputBg),
+      INPUT_BACKGROUND: triple(inputBg),
+      DEPRECATED_TEXT_INPUT_BG: triple(inputBg),
       // Borders, Dividers & Interaction Overlays
-      BORDER_FAINT: pair(modFaint),
-      BORDER_SUBTLE: pair(borderSubtle),
-      BORDER_STRONG: pair(borderStrong),
-      CHAT_BORDER: pair(borderSubtle),
-      DIVIDER_SUBTLE: pair(borderSubtle),
-      DIVIDER_STRONG: pair(borderStrong),
-      BG_MOD_FAINT: pair(modFaint),
-      BG_MOD_SUBTLE: pair(modSubtle),
-      BG_MOD_STRONG: pair(modStrong),
-      BACKGROUND_MODIFIER_ACCENT: pair(borderSubtle),
-      BACKGROUND_MODIFIER_HOVER: pair(modFaint),
-      BACKGROUND_MODIFIER_ACTIVE: pair(modSubtle),
-      BACKGROUND_MODIFIER_SELECTED: pair(modStrong),
+      BORDER_FAINT: triple(modFaint),
+      BORDER_SUBTLE: triple(borderSubtle),
+      BORDER_STRONG: triple(borderStrong),
+      CHAT_BORDER: triple(borderSubtle),
+      DIVIDER_SUBTLE: triple(borderSubtle),
+      DIVIDER_STRONG: triple(borderStrong),
+      BG_MOD_FAINT: triple(modFaint),
+      BG_MOD_SUBTLE: triple(modSubtle),
+      BG_MOD_STRONG: triple(modStrong),
+      BACKGROUND_MODIFIER_ACCENT: triple(borderSubtle),
+      BACKGROUND_MODIFIER_HOVER: triple(modFaint),
+      BACKGROUND_MODIFIER_ACTIVE: triple(modSubtle),
+      BACKGROUND_MODIFIER_SELECTED: triple(modStrong),
       // Accent, Brand & Buttons
-      BG_BRAND: pair(accent),
-      BADGE_BRAND_BG: pair(accent),
-      TEXT_BRAND: pair(accent),
-      TEXT_LINK: pair(accent),
-      TEXT_LINK_LOW_SATURATION: pair(mentionFg),
-      CONTROL_BRAND_FOREGROUND: pair(accent),
-      CONTROL_BRAND_FOREGROUND_NEW: pair(accent),
-      FOCUS_PRIMARY: pair(accent),
-      INPUT_FOCUSED_BORDER: pair(accent),
-      REDESIGN_BUTTON_PRIMARY_BACKGROUND: pair(accent),
-      REDESIGN_BUTTON_PRIMARY_PRESSED_BACKGROUND: pair(accentPressed),
-      REDESIGN_BUTTON_ACTIVE_BACKGROUND: pair(accent),
-      REDESIGN_BUTTON_ACTIVE_PRESSED_BACKGROUND: pair(accentPressed),
-      REDESIGN_BUTTON_SELECTED_BACKGROUND: pair(accent),
-      REDESIGN_BUTTON_SELECTED_PRESSED_BACKGROUND: pair(accentPressed),
-      REDESIGN_BUTTON_SECONDARY_BACKGROUND: pair(elevatedBg),
-      REDESIGN_BUTTON_SECONDARY_PRESSED_BACKGROUND: pair(cardPressed),
-      REDESIGN_BUTTON_SECONDARY_BORDER: pair(borderSubtle),
-      REDESIGN_BUTTON_SECONDARY_TEXT: pair(textPrimary),
-      REDESIGN_BUTTON_TERTIARY_BACKGROUND: pair(surfaceBg),
-      REDESIGN_BUTTON_TERTIARY_PRESSED_BACKGROUND: pair(cardPressed),
-      REDESIGN_BUTTON_TERTIARY_TEXT: pair(textPrimary),
-      REDESIGN_INPUT_CONTROL_ACTIVE_BG: pair(accent),
-      REDESIGN_INPUT_CONTROL_SELECTED: pair(accent),
+      BACKGROUND_ACCENT: triple(accent),
+      BG_BRAND: triple(accent),
+      BADGE_BRAND_BG: triple(accent),
+      TEXT_BRAND: triple(accent),
+      TEXT_LINK: triple(accent),
+      TEXT_LINK_LOW_SATURATION: triple(mentionFg),
+      CONTROL_BRAND_FOREGROUND: triple(accent),
+      CONTROL_BRAND_FOREGROUND_NEW: triple(accent),
+      FOCUS_PRIMARY: triple(accent),
+      INPUT_FOCUSED_BORDER: triple(accent),
+      REDESIGN_BUTTON_PRIMARY_BACKGROUND: triple(accent),
+      REDESIGN_BUTTON_PRIMARY_PRESSED_BACKGROUND: triple(accentPressed),
+      REDESIGN_BUTTON_ACTIVE_BACKGROUND: triple(accent),
+      REDESIGN_BUTTON_ACTIVE_PRESSED_BACKGROUND: triple(accentPressed),
+      REDESIGN_BUTTON_SELECTED_BACKGROUND: triple(accent),
+      REDESIGN_BUTTON_SELECTED_PRESSED_BACKGROUND: triple(accentPressed),
+      REDESIGN_BUTTON_SECONDARY_BACKGROUND: triple(elevatedBg),
+      REDESIGN_BUTTON_SECONDARY_PRESSED_BACKGROUND: triple(cardPressed),
+      REDESIGN_BUTTON_SECONDARY_BORDER: triple(borderSubtle),
+      REDESIGN_BUTTON_SECONDARY_TEXT: triple(textPrimary),
+      REDESIGN_BUTTON_TERTIARY_BACKGROUND: triple(surfaceBg),
+      REDESIGN_BUTTON_TERTIARY_PRESSED_BACKGROUND: triple(cardPressed),
+      REDESIGN_BUTTON_TERTIARY_TEXT: triple(textPrimary),
+      REDESIGN_INPUT_CONTROL_ACTIVE_BG: triple(accent),
+      REDESIGN_INPUT_CONTROL_SELECTED: triple(accent),
       // Primary Typography & Icons
-      TEXT_NORMAL: pair(textPrimary),
-      TEXT_PRIMARY: pair(textPrimary),
-      HEADER_PRIMARY: pair(textPrimary),
-      MOBILE_TEXT_HEADING_PRIMARY: pair(textPrimary),
-      INTERACTIVE_ACTIVE: pair(textPrimary),
-      INTERACTIVE_HOVER: pair(textPrimary),
-      ICON_PRIMARY: pair(textPrimary),
-      REDESIGN_CHANNEL_NAME_TEXT: pair(textPrimary),
-      EMBED_TITLE: pair(textPrimary),
+      TEXT_NORMAL: triple(textPrimary),
+      TEXT_PRIMARY: triple(textPrimary),
+      HEADER_PRIMARY: triple(textPrimary),
+      MOBILE_TEXT_HEADING_PRIMARY: triple(textPrimary),
+      INTERACTIVE_ACTIVE: triple(textPrimary),
+      INTERACTIVE_HOVER: triple(textPrimary),
+      ICON_PRIMARY: triple(textPrimary),
+      REDESIGN_CHANNEL_NAME_TEXT: triple(textPrimary),
+      EMBED_TITLE: triple(textPrimary),
       // Muted Typography & Secondary Icons
-      TEXT_MUTED: pair(textMuted),
-      TEXT_SECONDARY: pair(textMuted),
-      TEXT_LOW_CONTRAST: pair(textMuted),
-      HEADER_SECONDARY: pair(textMuted),
-      HEADER_MUTED: pair(textMuted),
-      CHANNELS_DEFAULT: pair(textMuted),
-      CHANNEL_ICON: pair(textMuted),
-      CHANNEL_TEXT_AREA_PLACEHOLDER: pair(textMuted),
-      INPUT_PLACEHOLDER_TEXT: pair(textMuted),
-      INTERACTIVE_NORMAL: pair(textMuted),
-      INTERACTIVE_MUTED: pair(safeAlphaHex(textMuted, 0.65, textMuted)),
-      ICON_SECONDARY: pair(textMuted),
-      ICON_MUTED: pair(safeAlphaHex(textMuted, 0.7, textMuted)),
-      REDESIGN_CHANNEL_CATEGORY_NAME_TEXT: pair(textMuted),
-      REDESIGN_CHANNEL_MESSAGE_PREVIEW_TEXT: pair(textMuted),
-      REDESIGN_CHANNEL_NAME_MUTED_TEXT: pair(safeAlphaHex(textMuted, 0.65, textMuted)),
+      TEXT_MUTED: triple(textMuted),
+      TEXT_SECONDARY: triple(textMuted),
+      TEXT_LOW_CONTRAST: triple(textMuted),
+      HEADER_SECONDARY: triple(textMuted),
+      HEADER_MUTED: triple(textMuted),
+      CHANNELS_DEFAULT: triple(textMuted),
+      CHANNEL_ICON: triple(textMuted),
+      CHANNEL_TEXT_AREA_PLACEHOLDER: triple(textMuted),
+      INPUT_PLACEHOLDER_TEXT: triple(textMuted),
+      INTERACTIVE_NORMAL: triple(textMuted),
+      INTERACTIVE_MUTED: triple(hexWithAlpha(textMuted, 0.65)),
+      ICON_SECONDARY: triple(textMuted),
+      ICON_MUTED: triple(hexWithAlpha(textMuted, 0.7)),
+      REDESIGN_CHANNEL_CATEGORY_NAME_TEXT: triple(textMuted),
+      REDESIGN_CHANNEL_MESSAGE_PREVIEW_TEXT: triple(textMuted),
+      REDESIGN_CHANNEL_NAME_MUTED_TEXT: triple(hexWithAlpha(textMuted, 0.65)),
       // Mentions & Highlights
-      BACKGROUND_MENTIONED: pair(mentionBg),
-      BACKGROUND_MENTIONED_HOVER: pair(mentionHoverBg),
-      MENTION_BACKGROUND: pair(mentionBg),
-      MENTION_FOREGROUND: pair(mentionFg),
-      BACKGROUND_MESSAGE_HIGHLIGHT: pair(mentionBg),
-      BACKGROUND_MESSAGE_HIGHLIGHT_HOVER: pair(mentionHoverBg),
-      CHAT_SWIPE_TO_REPLY_BACKGROUND: pair(surfaceBg)
+      BACKGROUND_MENTIONED: triple(mentionBg),
+      BACKGROUND_MENTIONED_HOVER: triple(mentionHoverBg),
+      BACKGROUND_MESSAGE_HOVER: triple(modFaint),
+      MENTION_BACKGROUND: triple(mentionBg),
+      MENTION_FOREGROUND: triple(mentionFg),
+      BACKGROUND_MESSAGE_HIGHLIGHT: triple(mentionBg),
+      BACKGROUND_MESSAGE_HIGHLIGHT_HOVER: triple(mentionHoverBg),
+      CHAT_SWIPE_TO_REPLY_BACKGROUND: triple(surfaceBg)
     };
     var rawColors2 = {
       PRIMARY_100: textPrimary,
+      PRIMARY_130: textPrimary,
       PRIMARY_200: textPrimary,
+      PRIMARY_230: textPrimary,
       PRIMARY_300: textMuted,
       PRIMARY_360: textMuted,
       PRIMARY_400: textMuted,
+      PRIMARY_460: elevatedBg,
       PRIMARY_500: elevatedBg,
+      PRIMARY_560: surfaceBg,
       PRIMARY_600: chatBg,
       PRIMARY_630: surfaceBg,
       PRIMARY_660: surfaceBg,
       PRIMARY_700: elevatedBg,
       PRIMARY_800: sunkenBg,
       PRIMARY_900: sunkenBg,
+      BLACK_500: chatBg,
+      BLACK_530: chatBg,
+      BLACK_560: surfaceBg,
+      BLACK_600: surfaceBg,
+      BLACK_630: surfaceBg,
+      BLACK_660: elevatedBg,
+      BLACK_700: sunkenBg,
+      BLACK_730: sunkenBg,
+      BLACK_760: sunkenBg,
+      BLACK_800: sunkenBg,
+      BLACK_830: sunkenBg,
+      BLACK_860: sunkenBg,
+      BLACK_900: sunkenBg,
       PLUM_15: elevatedBg,
       PLUM_16: elevatedBg,
       PLUM_17: surfaceBg,
@@ -7230,9 +7398,11 @@
       PLUM_22: chatBg,
       PLUM_24: sunkenBg,
       PLUM_26: sunkenBg,
+      BRAND_260: mentionFg,
       BRAND_360: accent,
       BRAND_500: accent,
-      BRAND_560: accentPressed
+      BRAND_560: accentPressed,
+      WHITE_500: textPrimary
     };
     var manifest = {
       spec: 2,
@@ -7258,21 +7428,25 @@
   }
   function applyStudioLook(look, activeId) {
     return _async_to_generator(function* () {
-      ensureUltimateDefaults();
       var copy = cloneLook(look);
-      ultimateStore.draft = copy;
-      ultimateStore.activeLookId = activeId;
-      colorsPref.type = copy.baseMode;
-      colorsPref.customBackground = null;
+      persistDraftSafe(copy);
+      persistActiveLookIdSafe(activeId);
+      try {
+        colorsPref.type = copy.baseMode;
+        colorsPref.customBackground = null;
+      } catch (e) {
+      }
       var manifest = buildVendettaManifestFromLook(copy);
       yield applyLocalTheme(STUDIO_ACTIVE_THEME_ID, manifest);
     })();
   }
-  function restoreOfficialDiscordDefault() {
+  function clearStudioTheme() {
     return _async_to_generator(function* () {
-      ensureUltimateDefaults();
-      ultimateStore.activeLookId = null;
-      colorsPref.type = void 0;
+      persistActiveLookIdSafe("");
+      try {
+        colorsPref.type = void 0;
+      } catch (e) {
+      }
       yield selectTheme(null, true);
     })();
   }
@@ -7282,22 +7456,25 @@
         var entry = sem[k];
         if (Array.isArray(entry)) {
           var candidate = entry[isLight ? 1 : 0] || entry[0];
-          if (typeof candidate === "string" && import_chroma_js4.default.valid(candidate)) {
-            return (0, import_chroma_js4.default)(candidate).hex().toUpperCase();
-          }
-        } else if (typeof entry === "string" && import_chroma_js4.default.valid(entry)) {
-          return (0, import_chroma_js4.default)(entry).hex().toUpperCase();
-        } else if (entry && typeof entry === "object" && typeof entry.value === "string" && import_chroma_js4.default.valid(entry.value)) {
-          return (0, import_chroma_js4.default)(entry.value).hex().toUpperCase();
+          var hex = normalizeHex6(candidate, "");
+          if (hex)
+            return hex;
+        } else if (typeof entry === "string") {
+          var hex1 = normalizeHex6(entry, "");
+          if (hex1)
+            return hex1;
+        } else if (entry && typeof entry === "object" && typeof entry.value === "string") {
+          var hex2 = normalizeHex6(entry.value, "");
+          if (hex2)
+            return hex2;
         }
       }
     }
     if (raw) {
       for (var k1 of rawKeys) {
-        var candidate1 = raw[k1];
-        if (typeof candidate1 === "string" && import_chroma_js4.default.valid(candidate1)) {
-          return (0, import_chroma_js4.default)(candidate1).hex().toUpperCase();
-        }
+        var hex3 = normalizeHex6(raw[k1], "");
+        if (hex3)
+          return hex3;
       }
     }
     return fallback;
@@ -7319,7 +7496,8 @@
         "BACKGROUND_MOBILE_PRIMARY"
       ], [
         "PRIMARY_600",
-        "PLUM_20"
+        "PLUM_20",
+        "BLACK_500"
       ], isLight, d.chatBg),
       surfaceBg: pickFromRecord(sem, raw, [
         "BACKGROUND_SECONDARY",
@@ -7328,7 +7506,8 @@
         "BACKGROUND_MOBILE_SECONDARY"
       ], [
         "PRIMARY_630",
-        "PLUM_17"
+        "PLUM_17",
+        "BLACK_600"
       ], isLight, d.surfaceBg),
       elevatedBg: pickFromRecord(sem, raw, [
         "BACKGROUND_TERTIARY",
@@ -7337,7 +7516,8 @@
         "BG_BASE_TERTIARY"
       ], [
         "PRIMARY_700",
-        "PLUM_15"
+        "PLUM_15",
+        "BLACK_660"
       ], isLight, d.elevatedBg),
       inputBg: pickFromRecord(sem, raw, [
         "CHAT_INPUT_CONTAINER_BACKGROUND",
@@ -7363,7 +7543,8 @@
         "HEADER_PRIMARY"
       ], [
         "PRIMARY_100",
-        "PRIMARY_200"
+        "PRIMARY_200",
+        "WHITE_500"
       ], isLight, d.textPrimary),
       textMuted: pickFromRecord(sem, raw, [
         "TEXT_MUTED",
@@ -7395,7 +7576,7 @@
       wallpaper
     };
   }
-  var import_chroma_js4, STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS;
+  var STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS;
   var init_themeEngine = __esm({
     "src/core/ultimate/themeEngine.ts"() {
       "use strict";
@@ -7404,7 +7585,7 @@
       init_async_to_generator();
       init_themes();
       init_preferences();
-      import_chroma_js4 = __toESM(require_chroma_js());
+      init_colorMath();
       init_storage4();
       STUDIO_ACTIVE_THEME_ID = "studio://active";
       SIGNATURE_PRESETS = [
@@ -7506,39 +7687,181 @@
 
   // src/core/ui/settings/pages/ThemeStudio/ColorPickerSheet.tsx
   function ColorPickerSheet({ title, initialColor, onSelect }) {
-    var [picked, setPicked] = (0, import_react3.useState)(initialColor || "#070910");
-    var [hexInput, setHexInput] = (0, import_react3.useState)(initialColor || "#070910");
+    var startHex = normalizeHex6(initialColor, "#6B7BFF");
+    var startHsv = hexToHsv(startHex);
+    var [hue, setHue] = (0, import_react3.useState)(startHsv.h);
+    var [sat, setSat] = (0, import_react3.useState)(startHsv.s);
+    var [val, setVal] = (0, import_react3.useState)(startHsv.v);
+    var [picked, setPicked] = (0, import_react3.useState)(startHex);
+    var [hexInput, setHexInput] = (0, import_react3.useState)(startHex);
     var [error, setError] = (0, import_react3.useState)(void 0);
-    var applyColor = (hex) => {
-      var upper = hex.toUpperCase();
-      setPicked(upper);
-      setHexInput(upper);
+    var [isDragging, setIsDragging] = (0, import_react3.useState)(false);
+    var hsvRef = (0, import_react3.useRef)({
+      h: startHsv.h,
+      s: startHsv.s,
+      v: startHsv.v
+    });
+    var padRef = (0, import_react3.useRef)(null);
+    var padBoxRef = (0, import_react3.useRef)({
+      x: 0,
+      y: 0,
+      w: 280,
+      h: 168
+    });
+    var hueRef = (0, import_react3.useRef)(null);
+    var hueBoxRef = (0, import_react3.useRef)({
+      x: 0,
+      y: 0,
+      w: 280,
+      h: 32
+    });
+    var commitHsv = (h, s, v2) => {
+      var hh = (h % 360 + 360) % 360;
+      var ss = Math.max(0, Math.min(1, s));
+      var vv = Math.max(0, Math.min(1, v2));
+      hsvRef.current = {
+        h: hh,
+        s: ss,
+        v: vv
+      };
+      var hex = hsvToHex(hh, ss, vv);
+      setHue(hh);
+      setSat(ss);
+      setVal(vv);
+      setPicked(hex);
+      setHexInput(hex);
       setError(void 0);
-      onSelect(upper);
+      onSelect(hex);
     };
-    var handleHexChange = (val) => {
-      setHexInput(val);
-      var trimmed = val.trim();
+    var commitHex = (hex) => {
+      var clean = normalizeHex6(hex, picked);
+      var next = hexToHsv(clean);
+      hsvRef.current = next;
+      setHue(next.h);
+      setSat(next.s);
+      setVal(next.v);
+      setPicked(clean);
+      setHexInput(clean);
+      setError(void 0);
+      onSelect(clean);
+    };
+    var updatePadFromPage = (pageX, pageY) => {
+      var box = padBoxRef.current;
+      if (box.w <= 0 || box.h <= 0)
+        return;
+      var s = Math.max(0, Math.min(1, (pageX - box.x) / box.w));
+      var v2 = Math.max(0, Math.min(1, 1 - (pageY - box.y) / box.h));
+      commitHsv(hsvRef.current.h, s, v2);
+    };
+    var updateHueFromPage = (pageX) => {
+      var box = hueBoxRef.current;
+      if (box.w <= 0)
+        return;
+      var ratio = Math.max(0, Math.min(1, (pageX - box.x) / box.w));
+      commitHsv(ratio * 359.5, hsvRef.current.s, hsvRef.current.v);
+    };
+    var padResponder = (0, import_react3.useMemo)(() => import_react_native18.PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (evt) => {
+        setIsDragging(true);
+        var { pageX, pageY, locationX, locationY } = evt.nativeEvent;
+        if (padRef.current && typeof padRef.current.measureInWindow === "function") {
+          padRef.current.measureInWindow((x2, y2, w, h) => {
+            if (w > 0 && h > 0) {
+              padBoxRef.current = {
+                x: x2,
+                y: y2,
+                w,
+                h
+              };
+              updatePadFromPage(pageX, pageY);
+            } else if (padBoxRef.current.w > 0 && padBoxRef.current.h > 0) {
+              var s = Math.max(0, Math.min(1, locationX / padBoxRef.current.w));
+              var v2 = Math.max(0, Math.min(1, 1 - locationY / padBoxRef.current.h));
+              commitHsv(hsvRef.current.h, s, v2);
+            }
+          });
+        } else {
+          updatePadFromPage(pageX, pageY);
+        }
+      },
+      onPanResponderMove: (evt) => {
+        updatePadFromPage(evt.nativeEvent.pageX, evt.nativeEvent.pageY);
+      },
+      onPanResponderRelease: () => setIsDragging(false),
+      onPanResponderTerminate: () => setIsDragging(false)
+    }), []);
+    var hueResponder = (0, import_react3.useMemo)(() => import_react_native18.PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (evt) => {
+        setIsDragging(true);
+        var { pageX, locationX } = evt.nativeEvent;
+        if (hueRef.current && typeof hueRef.current.measureInWindow === "function") {
+          hueRef.current.measureInWindow((x2, y2, w, h) => {
+            if (w > 0 && h > 0) {
+              hueBoxRef.current = {
+                x: x2,
+                y: y2,
+                w,
+                h
+              };
+              updateHueFromPage(pageX);
+            } else if (hueBoxRef.current.w > 0) {
+              var ratio = Math.max(0, Math.min(1, locationX / hueBoxRef.current.w));
+              commitHsv(ratio * 359.5, hsvRef.current.s, hsvRef.current.v);
+            }
+          });
+        } else {
+          updateHueFromPage(pageX);
+        }
+      },
+      onPanResponderMove: (evt) => {
+        updateHueFromPage(evt.nativeEvent.pageX);
+      },
+      onPanResponderRelease: () => setIsDragging(false),
+      onPanResponderTerminate: () => setIsDragging(false)
+    }), []);
+    var padGrid = (0, import_react3.useMemo)(() => {
+      var rows = [];
+      for (var r = 0; r < PAD_ROWS; r++) {
+        var v2 = 1 - r / (PAD_ROWS - 1);
+        var cols = [];
+        for (var c2 = 0; c2 < PAD_COLS; c2++) {
+          var s = c2 / (PAD_COLS - 1);
+          cols.push(hsvToHex(hue, s, v2));
+        }
+        rows.push(cols);
+      }
+      return rows;
+    }, [
+      Math.round(hue / 3) * 3
+    ]);
+    var handleHexChange = (input) => {
+      setHexInput(input);
+      var trimmed = input.trim();
       var candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
-      if (/^#[0-9a-fA-F]{6}$/.test(candidate) && import_chroma_js5.default.valid(candidate)) {
-        var normalized = (0, import_chroma_js5.default)(candidate).hex().toUpperCase();
-        setPicked(normalized);
-        setError(void 0);
-        onSelect(normalized);
+      if (isValidHex6(candidate)) {
+        commitHex(candidate);
       } else if (trimmed.length >= 6) {
         setError("Use a 6-character color like #6B7BFF");
       } else {
         setError(void 0);
       }
     };
+    var pureHueHex = hsvToHex(hue, 1, 1);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
       children: /* @__PURE__ */ jsxs(ActionSheet, {
-        scrollable: true,
+        scrollable: !isDragging,
         children: [
           /* @__PURE__ */ jsx(BottomSheetTitleHeader, {
             title: `Pick Color \u2014 ${title}`
           }),
           /* @__PURE__ */ jsxs(import_react_native18.ScrollView, {
+            scrollEnabled: !isDragging,
             contentContainerStyle: styles.container,
             children: [
               /* @__PURE__ */ jsxs(import_react_native18.View, {
@@ -7571,6 +7894,84 @@
                         ]
                       })
                     ]
+                  }),
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: "primary",
+                    text: "Done",
+                    onPress: () => hideSheet("ThemeStudioColorPicker")
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs(import_react_native18.View, {
+                ref: padRef,
+                style: styles.padShell,
+                onLayout: (e) => {
+                  var { width, height } = e.nativeEvent.layout;
+                  padBoxRef.current.w = width;
+                  padBoxRef.current.h = height;
+                },
+                ...padResponder.panHandlers,
+                children: [
+                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                    style: styles.padGrid,
+                    pointerEvents: "none",
+                    children: padGrid.map((row, rIdx) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                      style: styles.padRow,
+                      children: row.map((cellHex, cIdx) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                        style: [
+                          styles.padCell,
+                          {
+                            backgroundColor: cellHex
+                          }
+                        ]
+                      }, cIdx))
+                    }, rIdx))
+                  }),
+                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                    pointerEvents: "none",
+                    style: [
+                      styles.padThumb,
+                      {
+                        backgroundColor: picked,
+                        left: `${Math.round(sat * 100)}%`,
+                        top: `${Math.round((1 - val) * 100)}%`
+                      }
+                    ]
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs(import_react_native18.View, {
+                ref: hueRef,
+                style: styles.hueShell,
+                onLayout: (e) => {
+                  var { width, height } = e.nativeEvent.layout;
+                  hueBoxRef.current.w = width;
+                  hueBoxRef.current.h = height;
+                },
+                ...hueResponder.panHandlers,
+                children: [
+                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                    style: styles.hueTrack,
+                    pointerEvents: "none",
+                    children: HUE_COLORS.map((cHex, i) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                      style: [
+                        styles.hueSlice,
+                        {
+                          backgroundColor: cHex
+                        }
+                      ]
+                    }, i))
+                  }),
+                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                    pointerEvents: "none",
+                    style: [
+                      styles.hueThumb,
+                      {
+                        backgroundColor: pureHueHex,
+                        left: `${Math.round(hue / 360 * 100)}%`
+                      }
+                    ]
                   })
                 ]
               }),
@@ -7583,32 +7984,32 @@
                     variant: "secondary",
                     text: "Darker",
                     grow: true,
-                    onPress: () => applyColor(nudgeColorBrightness(picked, -0.06))
+                    onPress: () => commitHex(nudgeBrightness(picked, -0.07))
                   }),
                   /* @__PURE__ */ jsx(Button, {
                     size: "sm",
                     variant: "secondary",
                     text: "Lighter",
                     grow: true,
-                    onPress: () => applyColor(nudgeColorBrightness(picked, 0.06))
+                    onPress: () => commitHex(nudgeBrightness(picked, 0.07))
                   })
                 ]
               }),
-              SWATCH_GROUPS.map((group) => /* @__PURE__ */ jsxs(import_react_native18.View, {
+              /* @__PURE__ */ jsxs(import_react_native18.View, {
                 style: styles.group,
                 children: [
                   /* @__PURE__ */ jsx(Text, {
                     variant: "eyebrow",
                     color: "text-muted",
-                    children: group.label
+                    children: "Quick Designer Picks"
                   }),
                   /* @__PURE__ */ jsx(import_react_native18.View, {
                     style: styles.swatchGrid,
-                    children: group.colors.map((hex) => {
+                    children: QUICK_SWATCHES.map((hex) => {
                       var isSelected = picked.toUpperCase() === hex.toUpperCase();
                       return /* @__PURE__ */ jsx(import_react_native18.TouchableOpacity, {
                         activeOpacity: 0.75,
-                        onPress: () => applyColor(hex),
+                        onPress: () => commitHex(hex),
                         style: [
                           styles.swatch,
                           {
@@ -7620,7 +8021,7 @@
                     })
                   })
                 ]
-              }, group.label)),
+              }),
               /* @__PURE__ */ jsx(TextInput, {
                 size: "md",
                 label: "Or type a custom color code",
@@ -7629,12 +8030,6 @@
                 onChange: handleHexChange,
                 errorMessage: error,
                 state: error ? "error" : void 0
-              }),
-              /* @__PURE__ */ jsx(Button, {
-                size: "lg",
-                variant: "primary",
-                text: "Done",
-                onPress: () => hideSheet("ThemeStudioColorPicker")
               })
             ]
           })
@@ -7642,84 +8037,57 @@
       })
     });
   }
-  var import_chroma_js5, import_react3, import_react_native18, SWATCH_GROUPS, styles;
+  var import_react3, import_react_native18, PAD_ROWS, PAD_COLS, HUE_SLICES, QUICK_SWATCHES, HUE_COLORS, styles;
   var init_ColorPickerSheet = __esm({
     "src/core/ui/settings/pages/ThemeStudio/ColorPickerSheet.tsx"() {
       "use strict";
       init_asyncIteratorSymbol();
       init_promiseAllSettled();
       init_jsxRuntime();
-      init_themeEngine();
+      init_colorMath();
       init_sheets();
       init_components();
       init_components2();
-      import_chroma_js5 = __toESM(require_chroma_js());
       import_react3 = __toESM(require_react());
       import_react_native18 = __toESM(require_react_native());
-      SWATCH_GROUPS = [
-        {
-          label: "Obsidian, Midnight & OLED",
-          colors: [
-            "#000000",
-            "#05070C",
-            "#070910",
-            "#0B0E17",
-            "#0E121E",
-            "#141928",
-            "#161B2C",
-            "#1E2438",
-            "#2B324A"
-          ]
-        },
-        {
-          label: "Espresso, Forest & Deep Tones",
-          colors: [
-            "#110C0A",
-            "#1B1310",
-            "#261B16",
-            "#060E0B",
-            "#0D1B16",
-            "#162A22",
-            "#1A1221",
-            "#24192E",
-            "#1A1D24"
-          ]
-        },
-        {
-          label: "Signature Accents",
-          colors: [
-            "#5865F2",
-            "#6B7BFF",
-            "#7C8BFF",
-            "#A855F7",
-            "#EC4899",
-            "#F43F5E",
-            "#D4915C",
-            "#F59E0B",
-            "#10B981"
-          ]
-        },
-        {
-          label: "More Accents & Crisp Text",
-          colors: [
-            "#06B6D4",
-            "#3B82F6",
-            "#22C55E",
-            "#FFFFFF",
-            "#F2F5FF",
-            "#F6ECE4",
-            "#ECFDF5",
-            "#9CA6C6",
-            "#8E98B8"
-          ]
-        }
+      PAD_ROWS = 12;
+      PAD_COLS = 14;
+      HUE_SLICES = 36;
+      QUICK_SWATCHES = [
+        "#000000",
+        "#070910",
+        "#0E121E",
+        "#161B2C",
+        "#110C0A",
+        "#1B1310",
+        "#060E0B",
+        "#0D1B16",
+        "#5865F2",
+        "#6B7BFF",
+        "#A855F7",
+        "#EC4899",
+        "#F43F5E",
+        "#D4915C",
+        "#F59E0B",
+        "#10B981",
+        "#06B6D4",
+        "#3B82F6",
+        "#FFFFFF",
+        "#F2F5FF",
+        "#F6ECE4",
+        "#ECFDF5",
+        "#9CA6C6",
+        "#8E98B8"
       ];
+      HUE_COLORS = Array.from({
+        length: HUE_SLICES
+      }, (_2, i) => hsvToHex(i / HUE_SLICES * 360, 1, 1));
       styles = import_react_native18.StyleSheet.create({
         container: {
           paddingHorizontal: 16,
           paddingTop: 8,
           paddingBottom: 28,
-          gap: 16
+          gap: 14
         },
         previewRow: {
           flexDirection: "row",
@@ -7727,11 +8095,66 @@
           gap: 12
         },
         bigSwatch: {
-          width: 44,
-          height: 44,
-          borderRadius: 22,
+          width: 42,
+          height: 42,
+          borderRadius: 21,
           borderWidth: 2,
-          borderColor: "#FFFFFF40"
+          borderColor: "#FFFFFF55"
+        },
+        padShell: {
+          height: 168,
+          borderRadius: 14,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: "#FFFFFF26",
+          position: "relative"
+        },
+        padGrid: {
+          flex: 1,
+          flexDirection: "column"
+        },
+        padRow: {
+          flex: 1,
+          flexDirection: "row"
+        },
+        padCell: {
+          flex: 1
+        },
+        padThumb: {
+          position: "absolute",
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          borderWidth: 3,
+          borderColor: "#FFFFFF",
+          marginLeft: -11,
+          marginTop: -11
+        },
+        hueShell: {
+          height: 32,
+          borderRadius: 16,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: "#FFFFFF30",
+          position: "relative",
+          justifyContent: "center"
+        },
+        hueTrack: {
+          flex: 1,
+          flexDirection: "row"
+        },
+        hueSlice: {
+          flex: 1
+        },
+        hueThumb: {
+          position: "absolute",
+          width: 26,
+          height: 26,
+          borderRadius: 13,
+          borderWidth: 3,
+          borderColor: "#FFFFFF",
+          marginLeft: -13,
+          top: 2
         },
         group: {
           gap: 8
@@ -7742,9 +8165,9 @@
           gap: 10
         },
         swatch: {
-          width: 34,
-          height: 34,
-          borderRadius: 17,
+          width: 32,
+          height: 32,
+          borderRadius: 16,
           borderWidth: 1.5,
           borderColor: "#FFFFFF33"
         },
@@ -7762,20 +8185,13 @@
   });
 
   // src/core/ui/settings/pages/ThemeStudio/MiniPreviewCard.tsx
-  function safeAlpha(hex, alpha, fallback) {
-    try {
-      return (0, import_chroma_js6.default)(hex).alpha(alpha).hex("rgba");
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function MiniPreviewCard({ look, isOfficialDefault }) {
+  function MiniPreviewCard({ look }) {
     var c2 = look.colors;
     var wpUrl = look.wallpaper?.url?.trim();
     var hasWallpaper = Boolean(wpUrl && /^https?:\/\//i.test(wpUrl));
-    var wpOverlay = safeAlpha(c2.chatBg, 1 - Math.max(0.05, Math.min(0.95, look.wallpaper?.opacity ?? 0.45)), c2.chatBg);
-    var borderCol = safeAlpha(c2.textPrimary, 0.12, "#FFFFFF1E");
-    var mentionBg = safeAlpha(c2.mentionGlow, 0.18, "#6B7BFF2E");
+    var wpOverlay = rgbaCss(c2.chatBg, 1 - Math.max(0.05, Math.min(0.95, look.wallpaper?.opacity ?? 0.45)));
+    var borderCol = rgbaCss(c2.textPrimary, 0.14);
+    var mentionBg = rgbaCss(c2.mentionGlow, 0.2);
     var chatBody = /* @__PURE__ */ jsxs(import_react_native19.View, {
       style: [
         styles2.chatBody,
@@ -7816,13 +8232,13 @@
               style: [
                 styles2.badgePill,
                 {
-                  backgroundColor: isOfficialDefault ? safeAlpha(c2.textMuted, 0.25, "#4E5058") : c2.accent
+                  backgroundColor: c2.accent
                 }
               ],
               children: /* @__PURE__ */ jsx(import_react_native19.Text, {
                 style: styles2.badgeText,
                 numberOfLines: 1,
-                children: isOfficialDefault ? "Official Default" : look.name || "Live Draft"
+                children: look.name || "Live Draft"
               })
             })
           ]
@@ -7997,14 +8413,14 @@
       }) : chatBody
     });
   }
-  var import_chroma_js6, import_react4, import_react_native19, styles2;
+  var import_react4, import_react_native19, styles2;
   var init_MiniPreviewCard = __esm({
     "src/core/ui/settings/pages/ThemeStudio/MiniPreviewCard.tsx"() {
       "use strict";
       init_asyncIteratorSymbol();
       init_promiseAllSettled();
       init_jsxRuntime();
-      import_chroma_js6 = __toESM(require_chroma_js());
+      init_colorMath();
       import_react4 = __toESM(require_react());
       import_react_native19 = __toESM(require_react_native());
       styles2 = import_react_native19.StyleSheet.create({
@@ -8281,51 +8697,53 @@
   }
   function ThemeStudio() {
     ensureUltimateDefaults();
-    useProxy(ultimateStore);
-    var draft = ultimateStore.draft;
-    var activeLookId = ultimateStore.activeLookId;
-    var savedLooks = ultimateStore.savedLooks || [];
-    var currentExternalTheme = getCurrentTheme();
-    var isOfficialDefault = !activeLookId && !currentExternalTheme;
+    var [draft, setDraftState] = (0, import_react5.useState)(() => readDraftSafe());
+    var [activeLookId, setActiveLookIdState] = (0, import_react5.useState)(() => readActiveLookIdSafe());
+    var [savedLooks, setSavedLooksState] = (0, import_react5.useState)(() => readSavedLooksSafe());
+    var commitDraft = (next) => {
+      var clean = cloneLook(next);
+      setDraftState(clean);
+      persistDraftSafe(clean);
+    };
     var updateDraftColor = (key, hex) => {
-      ultimateStore.draft = {
-        ...cloneLook(ultimateStore.draft),
-        colors: {
-          ...ultimateStore.draft.colors,
-          [key]: hex
-        }
-      };
+      setDraftState((prev) => {
+        var next = {
+          ...prev,
+          colors: {
+            ...prev.colors,
+            [key]: hex
+          }
+        };
+        persistDraftSafe(next);
+        return next;
+      });
     };
     var updateWallpaper = (patch) => {
-      var next = cloneLook(ultimateStore.draft);
-      next.wallpaper = {
-        ...next.wallpaper,
-        ...patch
-      };
-      ultimateStore.draft = next;
+      setDraftState((prev) => {
+        var next = {
+          ...prev,
+          wallpaper: {
+            ...prev.wallpaper,
+            ...patch
+          }
+        };
+        persistDraftSafe(next);
+        return next;
+      });
     };
-    var handleApplyDraftLive = () => _async_to_generator(function* () {
+    var applyLookAndNotify = (look, id, reloadAfter = false) => _async_to_generator(function* () {
+      var clean = cloneLook(look);
+      setDraftState(clean);
+      setActiveLookIdState(id);
       try {
-        yield applyStudioLook(ultimateStore.draft, activeLookId || "draft:custom");
-        showToast("Look applied live!", findAssetId("CheckmarkSmallIcon"));
+        yield applyStudioLook(clean, id);
+        if (reloadAfter) {
+          BundleUpdaterManager.reload();
+          return;
+        }
+        showToast(`Applied "${clean.name}"! Tap Reload App for full native screens`, findAssetId("CheckmarkSmallIcon"));
       } catch (e) {
-        showToast("Could not apply look", findAssetId("Small"));
-      }
-    })();
-    var handleSelectPreset = (presetId, look) => _async_to_generator(function* () {
-      try {
-        yield applyStudioLook(look, presetId);
-        showToast(`Now wearing ${look.name}`, findAssetId("PaintPaletteIcon"));
-      } catch (e) {
-        showToast("Failed to apply preset", findAssetId("Small"));
-      }
-    })();
-    var handleRestoreOfficial = () => _async_to_generator(function* () {
-      try {
-        yield restoreOfficialDiscordDefault();
-        showToast("Restored Official Discord Default", findAssetId("CheckmarkSmallIcon"));
-      } catch (e) {
-        showToast("Failed to restore default", findAssetId("Small"));
+        showToast(`Apply error: ${String(e?.message || e).slice(0, 80)}`, findAssetId("Small"));
       }
     })();
     var handleRemixCurrent = () => {
@@ -8334,23 +8752,23 @@
         showToast("Turn on any theme first to remix it!", findAssetId("Small"));
         return;
       }
-      ultimateStore.draft = extracted;
+      commitDraft(extracted);
       showToast(`Loaded "${extracted.name}" into editor!`, findAssetId("PaintPaletteIcon"));
     };
     var handleSaveLook = (name) => {
       var newLook = {
-        ...cloneLook(ultimateStore.draft),
+        ...cloneLook(draft),
         name,
         id: `look:${Date.now()}`,
         createdAt: Date.now()
       };
-      ultimateStore.savedLooks = [
+      var nextList = [
         newLook,
-        ...ultimateStore.savedLooks || []
+        ...savedLooks
       ];
-      applyStudioLook(newLook, newLook.id).catch(() => {
-      });
-      showToast(`Saved "${name}"!`, findAssetId("CheckmarkSmallIcon"));
+      setSavedLooksState(nextList);
+      persistSavedLooksSafe(nextList);
+      applyLookAndNotify(newLook, newLook.id, false);
     };
     var handleShareLook = (look) => {
       var code = encodeLookShareCode(look);
@@ -8363,12 +8781,13 @@
         id: `look:${Date.now()}`,
         createdAt: Date.now()
       };
-      ultimateStore.savedLooks = [
+      var nextList = [
         imported,
-        ...ultimateStore.savedLooks || []
+        ...savedLooks
       ];
-      yield applyStudioLook(imported, imported.id);
-      showToast(`Wearing & saved "${imported.name}"!`, findAssetId("CheckmarkSmallIcon"));
+      setSavedLooksState(nextList);
+      persistSavedLooksSafe(nextList);
+      yield applyLookAndNotify(imported, imported.id, false);
     })();
     var handleDeleteLook = (look) => {
       openAlert("ThemeStudioDeleteLook", /* @__PURE__ */ jsx(AlertModal, {
@@ -8380,9 +8799,12 @@
               text: "Delete",
               variant: "destructive",
               onPress: () => {
-                ultimateStore.savedLooks = (ultimateStore.savedLooks || []).filter((item) => item.id !== look.id);
-                if (ultimateStore.activeLookId === look.id) {
-                  ultimateStore.activeLookId = "draft:custom";
+                var nextList = savedLooks.filter((item) => item.id !== look.id);
+                setSavedLooksState(nextList);
+                persistSavedLooksSafe(nextList);
+                if (activeLookId === look.id) {
+                  setActiveLookIdState("draft:custom");
+                  persistActiveLookIdSafe("draft:custom");
                 }
                 showToast(`Deleted "${look.name}"`, findAssetId("TrashIcon"));
               }
@@ -8395,6 +8817,15 @@
         })
       }));
     };
+    var handleClearTheme = () => _async_to_generator(function* () {
+      try {
+        setActiveLookIdState("");
+        yield clearStudioTheme();
+        showToast("Cleared custom theme! Tap Reload if any screen lingers", findAssetId("CheckmarkSmallIcon"));
+      } catch (e) {
+        showToast(`Clear error: ${String(e?.message || e).slice(0, 60)}`, findAssetId("Small"));
+      }
+    })();
     var blurVal = Math.round(draft.wallpaper?.blur ?? 6);
     var opacityPct = Math.round((draft.wallpaper?.opacity ?? 0.45) * 100);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
@@ -8416,8 +8847,7 @@
               spacing: 10,
               children: [
                 /* @__PURE__ */ jsx(MiniPreviewCard, {
-                  look: draft,
-                  isOfficialDefault
+                  look: draft
                 }),
                 /* @__PURE__ */ jsxs(Stack, {
                   direction: "horizontal",
@@ -8426,10 +8856,10 @@
                     /* @__PURE__ */ jsx(Button, {
                       size: "md",
                       variant: "primary",
-                      text: "Apply Live",
-                      icon: findAssetId("PaintPaletteIcon"),
+                      text: "Apply & Reload",
+                      icon: findAssetId("RetryIcon"),
                       grow: true,
-                      onPress: handleApplyDraftLive
+                      onPress: () => applyLookAndNotify(draft, activeLookId || "draft:custom", true)
                     }),
                     /* @__PURE__ */ jsx(Button, {
                       size: "md",
@@ -8443,25 +8873,19 @@
                       }))
                     })
                   ]
+                }),
+                /* @__PURE__ */ jsx(Button, {
+                  size: "sm",
+                  variant: "tertiary",
+                  text: "Quick Apply (No Reload)",
+                  icon: findAssetId("PaintPaletteIcon"),
+                  onPress: () => applyLookAndNotify(draft, activeLookId || "draft:custom", false)
                 })
               ]
             }),
             /* @__PURE__ */ jsxs(TableRowGroup, {
-              title: "Safe Home & Signature Looks",
+              title: "Signature Looks",
               children: [
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Official Discord Default",
-                  subLabel: "Locked safe home \u2014 instant 1-tap return to untouched Discord",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("Discord")
-                  }),
-                  trailing: isOfficialDefault ? /* @__PURE__ */ jsx(TableRow.TrailingText, {
-                    text: "Active"
-                  }) : /* @__PURE__ */ jsx(TableRow.TrailingText, {
-                    text: "Restore"
-                  }),
-                  onPress: handleRestoreOfficial
-                }),
                 SIGNATURE_PRESETS.map((preset) => /* @__PURE__ */ jsx(TableRow, {
                   label: preset.look.name,
                   subLabel: preset.subtitle,
@@ -8480,7 +8904,7 @@
                       })
                     ]
                   }),
-                  onPress: () => handleSelectPreset(preset.id, preset.look)
+                  onPress: () => applyLookAndNotify(preset.look, preset.id, false)
                 }, preset.id)),
                 /* @__PURE__ */ jsx(TableRow, {
                   label: "Remix Current Theme",
@@ -8498,15 +8922,8 @@
                 COLOR_SLOTS.map((slot) => /* @__PURE__ */ jsx(TableRow, {
                   label: slot.label,
                   subLabel: slot.subLabel,
-                  trailing: /* @__PURE__ */ jsx(import_react_native20.View, {
-                    style: {
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8
-                    },
-                    children: /* @__PURE__ */ jsx(ColorDot, {
-                      color: draft.colors[slot.key]
-                    })
+                  trailing: /* @__PURE__ */ jsx(ColorDot, {
+                    color: draft.colors[slot.key]
                   }),
                   onPress: () => showSheet("ThemeStudioColorPicker", ColorPickerSheet, {
                     title: slot.label,
@@ -8522,9 +8939,10 @@
                   }),
                   value: draft.baseMode === "light",
                   onValueChange: (v2) => {
-                    var next = cloneLook(ultimateStore.draft);
-                    next.baseMode = v2 ? "light" : "dark";
-                    ultimateStore.draft = next;
+                    commitDraft({
+                      ...draft,
+                      baseMode: v2 ? "light" : "dark"
+                    });
                   }
                 })
               ]
@@ -8674,7 +9092,7 @@
                 }) : savedLooks.map((item) => /* @__PURE__ */ jsx(TableRow, {
                   label: item.name,
                   subLabel: activeLookId === item.id ? "Currently wearing \u2014 tap to re-apply" : "Tap to wear & edit",
-                  onPress: () => handleSelectPreset(item.id, item),
+                  onPress: () => applyLookAndNotify(item, item.id, false),
                   trailing: /* @__PURE__ */ jsxs(import_react_native20.View, {
                     style: {
                       flexDirection: "row",
@@ -8699,7 +9117,15 @@
                       })
                     ]
                   })
-                }, item.id))
+                }, item.id)),
+                /* @__PURE__ */ jsx(TableRow, {
+                  label: "Clear Active Theme",
+                  subLabel: "Turn off custom colors whenever you want",
+                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                    source: findAssetId("TrashIcon")
+                  }),
+                  onPress: handleClearTheme
+                })
               ]
             })
           ]
@@ -8715,11 +9141,10 @@
       init_promiseAllSettled();
       init_async_to_generator();
       init_jsxRuntime();
-      init_storage();
       init_storage4();
       init_themeEngine();
-      init_themes();
       init_assets();
+      init_modules();
       init_alerts();
       init_sheets();
       init_toasts();
@@ -9023,7 +9448,7 @@
         if (payload.activeLookId) {
           yield applyStudioLook(payload.draft, payload.activeLookId);
         } else {
-          yield restoreOfficialDiscordDefault();
+          yield clearStudioTheme();
         }
         dismissAlert("UltimateVaultRestore");
         onRestored(payload.savedLooks.length);
@@ -12287,7 +12712,7 @@
 
   // src/core/ui/settings/pages/Plugins/components/PluginCard.tsx
   function getHighlightColor() {
-    return (0, import_chroma_js7.default)(tokens.unsafe_rawColors.YELLOW_300).alpha(0.3).hex();
+    return (0, import_chroma_js4.default)(tokens.unsafe_rawColors.YELLOW_300).alpha(0.3).hex();
   }
   function Title() {
     var styles4 = usePluginCardStyles();
@@ -12435,7 +12860,7 @@
       })
     });
   }
-  var import_chroma_js7, import_react8, import_react_native24, CardContext, useCardContext, Actions;
+  var import_chroma_js4, import_react8, import_react_native24, CardContext, useCardContext, Actions;
   var init_PluginCard = __esm({
     "src/core/ui/settings/pages/Plugins/components/PluginCard.tsx"() {
       "use strict";
@@ -12447,7 +12872,7 @@
       init_common();
       init_components();
       init_sheets();
-      import_chroma_js7 = __toESM(require_chroma_js());
+      import_chroma_js4 = __toESM(require_chroma_js());
       import_react8 = __toESM(require_react());
       import_react_native24 = __toESM(require_react_native());
       init_plugins4();
@@ -15536,7 +15961,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.0"})`
+          useTrailing: () => `(${"Ultimate v1.1"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -16061,7 +16486,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${ClientInfoManager.getConstants().Build}`,
-          `Kettu: ${"Ultimate v1.0"}`,
+          `Kettu: ${"Ultimate v1.1"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
