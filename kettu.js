@@ -4020,12 +4020,18 @@
       return pyonLoaderIdentity.fontPatch === 2;
     return false;
   }
+  function clearBundle() {
+    return _async_to_generator(function* () {
+      return void (yield removeCacheFile("bundle.js"));
+    })();
+  }
   var pyonLoaderIdentity, rainLoaderIdentity, vendettaLoaderIdentity;
   var init_loader = __esm({
     "src/lib/api/native/loader.ts"() {
       "use strict";
       init_asyncIteratorSymbol();
       init_promiseAllSettled();
+      init_async_to_generator();
       init_fs();
       pyonLoaderIdentity = globalThis.__PYON_LOADER__;
       rainLoaderIdentity = globalThis.__RAIN_LOADER__;
@@ -5361,7 +5367,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.4";
+      versionHash = "Ultimate v1.5";
     }
   });
 
@@ -7100,6 +7106,192 @@
     }
   });
 
+  // src/core/ultimate/wallpaperPicker.ts
+  function isValidWallpaperUri(url2) {
+    if (!url2 || typeof url2 !== "string")
+      return false;
+    return /^(https?:\/\/|file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
+  }
+  function isLocalWallpaperUri(url2) {
+    if (!url2 || typeof url2 !== "string")
+      return false;
+    return /^(file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
+  }
+  function guessExtension(asset) {
+    var mime = (asset.type || "").toLowerCase();
+    if (mime.includes("png"))
+      return "png";
+    if (mime.includes("webp"))
+      return "webp";
+    if (mime.includes("gif"))
+      return "gif";
+    var name = (asset.fileName || asset.uri || "").toLowerCase();
+    if (name.endsWith(".png"))
+      return "png";
+    if (name.endsWith(".webp"))
+      return "webp";
+    if (name.endsWith(".gif"))
+      return "gif";
+    return "jpg";
+  }
+  function openNativeImagePicker() {
+    return _async_to_generator(function* () {
+      var rnImagePicker = findByProps("launchImageLibrary") ?? import_react_native18.NativeModules?.ImagePickerManager ?? import_react_native18.NativeModules?.ImagePicker;
+      if (rnImagePicker && typeof rnImagePicker.launchImageLibrary === "function") {
+        var response = yield new Promise((resolve, reject) => {
+          var settled = false;
+          var finish = (val) => {
+            if (settled)
+              return;
+            settled = true;
+            resolve(val);
+          };
+          var fail = (err) => {
+            if (settled)
+              return;
+            settled = true;
+            reject(err);
+          };
+          try {
+            var maybePromise = rnImagePicker.launchImageLibrary({
+              mediaType: "photo",
+              includeBase64: true,
+              selectionLimit: 1,
+              quality: 0.92
+            }, (res) => finish(res));
+            if (maybePromise && typeof maybePromise.then === "function") {
+              maybePromise.then(finish, fail);
+            }
+          } catch (e) {
+            fail(e);
+          }
+        });
+        if (!response || response.didCancel) {
+          return {
+            cancelled: true
+          };
+        }
+        if (response.errorCode && !response.assets?.length) {
+          throw new Error(response.errorMessage || response.errorCode);
+        }
+        var first = Array.isArray(response.assets) ? response.assets[0] : response;
+        if (first && (first.uri || first.base64)) {
+          return {
+            asset: {
+              uri: first.uri,
+              base64: first.base64,
+              type: first.type,
+              fileName: first.fileName
+            }
+          };
+        }
+        return {
+          cancelled: true
+        };
+      }
+      var docPicker = findByProps("pickSingle") ?? findByProps("pick", "isCancel") ?? import_react_native18.NativeModules?.RNDocumentPicker;
+      if (docPicker && (typeof docPicker.pickSingle === "function" || typeof docPicker.pick === "function")) {
+        try {
+          var imgType = docPicker.types?.images || "image/*";
+          var picked = typeof docPicker.pickSingle === "function" ? yield docPicker.pickSingle({
+            type: [
+              imgType
+            ],
+            copyTo: "cachesDirectory"
+          }) : yield docPicker.pick({
+            type: [
+              imgType
+            ],
+            copyTo: "cachesDirectory"
+          });
+          var item = Array.isArray(picked) ? picked[0] : picked;
+          if (item && (item.fileCopyUri || item.uri)) {
+            return {
+              asset: {
+                uri: item.fileCopyUri || item.uri,
+                type: item.type,
+                fileName: item.name
+              }
+            };
+          }
+          return {
+            cancelled: true
+          };
+        } catch (e) {
+          if (docPicker.isCancel?.(e) || /cancel/i.test(String(e?.message || e))) {
+            return {
+              cancelled: true
+            };
+          }
+          throw e;
+        }
+      }
+      throw new Error("Photo picker isn't available in this Discord version. You can still paste an image link below.");
+    })();
+  }
+  function cleanupOldWallpaper(previousUrl) {
+    return _async_to_generator(function* () {
+      if (!previousUrl || !NativeFileModule?.removeFile)
+        return;
+      var match = previousUrl.match(/(ultimate-wallpaper-\d+\.(?:jpg|jpeg|png|webp|gif))/i);
+      if (!match)
+        return;
+      try {
+        yield NativeFileModule.removeFile("documents", `pyoncord/${match[1]}`);
+      } catch (e) {
+      }
+    })();
+  }
+  function pickWallpaperFromGallery(previousUrl) {
+    return _async_to_generator(function* () {
+      var { asset, cancelled } = yield openNativeImagePicker();
+      if (cancelled || !asset)
+        return null;
+      var ext = guessExtension(asset);
+      var mime = asset.type || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
+      var fileName = `ultimate-wallpaper-${Date.now()}.${ext}`;
+      var base64Data = asset.base64;
+      if (!base64Data && asset.uri && NativeFileModule?.readFile) {
+        try {
+          base64Data = yield NativeFileModule.readFile(asset.uri, "base64");
+        } catch (e) {
+          if (asset.uri.startsWith("file://")) {
+            try {
+              base64Data = yield NativeFileModule.readFile(asset.uri.slice(7), "base64");
+            } catch (e2) {
+            }
+          }
+        }
+      }
+      if (base64Data && NativeFileModule?.writeFile) {
+        try {
+          var writtenPath = yield NativeFileModule.writeFile("documents", `pyoncord/${fileName}`, base64Data, "base64");
+          yield cleanupOldWallpaper(previousUrl);
+          var docsDir = NativeFileModule.getConstants?.()?.DocumentsDirPath || "";
+          var resolvedPath = typeof writtenPath === "string" && writtenPath.trim().length > 0 ? writtenPath.trim() : `${docsDir}/pyoncord/${fileName}`;
+          return resolvedPath.startsWith("file://") ? resolvedPath : `file://${resolvedPath}`;
+        } catch (e) {
+        }
+      }
+      if (base64Data) {
+        return `data:${mime};base64,${base64Data}`;
+      }
+      return asset.uri || null;
+    })();
+  }
+  var import_react_native18;
+  var init_wallpaperPicker = __esm({
+    "src/core/ultimate/wallpaperPicker.ts"() {
+      "use strict";
+      init_asyncIteratorSymbol();
+      init_promiseAllSettled();
+      init_async_to_generator();
+      init_modules();
+      init_metro();
+      import_react_native18 = __toESM(require_react_native());
+    }
+  });
+
   // src/core/ultimate/storage.ts
   function initUltimateStorage() {
     return _async_to_generator(function* () {
@@ -7299,7 +7491,11 @@
     });
   }
   function encodeLookShareCode(look) {
-    return LOOK_PREFIX + encodeBase64(JSON.stringify(cloneLook(look)));
+    var clean = cloneLook(look);
+    if (isLocalWallpaperUri(clean.wallpaper?.url)) {
+      clean.wallpaper.url = "";
+    }
+    return LOOK_PREFIX + encodeBase64(JSON.stringify(clean));
   }
   function decodeLookShareCode(code) {
     var trimmed = code.trim();
@@ -7309,14 +7505,25 @@
     var json = JSON.parse(decodeBase64(trimmed.slice(LOOK_PREFIX.length)));
     return validateStudioLook(json);
   }
+  function stripInlineDataWallpaper(look) {
+    var copy = cloneLook(look);
+    if (copy.wallpaper?.url?.trim().startsWith("data:")) {
+      copy.wallpaper.url = "";
+    }
+    return copy;
+  }
   function encodeVaultBackup() {
     ensureUltimateDefaults();
     var payload = {
       version: 1,
       exportedAt: Date.now(),
       activeLookId: readActiveLookIdSafe(),
-      draft: readDraftSafe(),
-      savedLooks: readSavedLooksSafe(),
+      draft: stripInlineDataWallpaper(readDraftSafe()),
+      savedLooks: readSavedLooksSafe().map((item) => ({
+        ...stripInlineDataWallpaper(item),
+        id: item.id,
+        createdAt: item.createdAt
+      })),
       comfort: {
         cleanLinks: Boolean(ultimateStore.comfort?.cleanLinks),
         hideGiftButton: Boolean(ultimateStore.comfort?.hideGiftButton),
@@ -7362,6 +7569,7 @@
       init_async_to_generator();
       init_storage();
       init_colorMath();
+      init_wallpaperPicker();
       DEFAULT_DRAFT_LOOK = {
         name: "Obsidian Glass",
         baseMode: "dark",
@@ -7713,7 +7921,7 @@
       rawColors: rawColors2
     };
     var wpUrl = look.wallpaper?.url?.trim();
-    if (wpUrl && /^https?:\/\//i.test(wpUrl)) {
+    if (wpUrl && isValidWallpaperUri(wpUrl)) {
       manifest.background = {
         url: wpUrl,
         blur: Math.max(0, Math.min(24, Number(look.wallpaper.blur) || 0)),
@@ -7890,6 +8098,7 @@
       init_themes();
       init_preferences();
       init_colorMath();
+      init_wallpaperPicker();
       init_storage4();
       STUDIO_ACTIVE_THEME_ID = "studio://active";
       SIGNATURE_PRESETS = [
@@ -7990,7 +8199,7 @@
   });
 
   // src/core/ui/settings/pages/ThemeStudio/ColorPickerSheet.tsx
-  function ColorPickerSheet({ title, initialColor, onSelect }) {
+  function ColorPickerSheet({ title, initialColor, lookColors, onSelect }) {
     var startHex = normalizeHex6(initialColor, "#6B7BFF");
     var startHsv = hexToHsv(startHex);
     var [hue, setHue] = (0, import_react3.useState)(startHsv.h);
@@ -8010,15 +8219,41 @@
       x: 0,
       y: 0,
       w: 280,
-      h: 168
+      h: 152
     });
     var hueRef = (0, import_react3.useRef)(null);
     var hueBoxRef = (0, import_react3.useRef)({
       x: 0,
       y: 0,
       w: 280,
-      h: 32
+      h: 30
     });
+    var lookSwatches = (0, import_react3.useMemo)(() => {
+      if (!lookColors)
+        return [];
+      var seen = /* @__PURE__ */ new Set();
+      var ordered = [];
+      var list = [
+        lookColors.chatBg,
+        lookColors.surfaceBg,
+        lookColors.elevatedBg,
+        lookColors.inputBg,
+        lookColors.accent,
+        lookColors.textPrimary,
+        lookColors.textMuted,
+        lookColors.mentionGlow
+      ];
+      for (var raw of list) {
+        var clean = normalizeHex6(raw, "");
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          ordered.push(clean);
+        }
+      }
+      return ordered;
+    }, [
+      lookColors
+    ]);
     var commitHsv = (h, s, v2) => {
       var hh = (h % 360 + 360) % 360;
       var ss = Math.max(0, Math.min(1, s));
@@ -8064,10 +8299,11 @@
       var ratio = Math.max(0, Math.min(1, (pageX - box.x) / box.w));
       commitHsv(ratio * 359.5, hsvRef.current.s, hsvRef.current.v);
     };
-    var padResponder = (0, import_react3.useMemo)(() => import_react_native18.PanResponder.create({
+    var padResponder = (0, import_react3.useMemo)(() => import_react_native19.PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (evt) => {
         setIsDragging(true);
         var { pageX, pageY, locationX, locationY } = evt.nativeEvent;
@@ -8097,10 +8333,11 @@
       onPanResponderRelease: () => setIsDragging(false),
       onPanResponderTerminate: () => setIsDragging(false)
     }), []);
-    var hueResponder = (0, import_react3.useMemo)(() => import_react_native18.PanResponder.create({
+    var hueResponder = (0, import_react3.useMemo)(() => import_react_native19.PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (evt) => {
         setIsDragging(true);
         var { pageX, locationX } = evt.nativeEvent;
@@ -8156,22 +8393,40 @@
         setError(void 0);
       }
     };
+    var handleCopyColor = () => {
+      clipboard.setString(picked);
+      showToast(`Copied ${picked}`, findAssetId("CopyIcon"));
+    };
+    var handlePasteColor = () => {
+      clipboard.getString().then((raw) => {
+        var trimmed = (raw || "").trim();
+        var candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+        if (isValidHex6(candidate)) {
+          commitHex(candidate);
+          showToast(`Applied ${candidate.toUpperCase()}`, findAssetId("CheckmarkSmallIcon"));
+        } else {
+          showToast("Copy a color first, then tap Paste!", findAssetId("Small"));
+        }
+      });
+    };
     var pureHueHex = hsvToHex(hue, 1, 1);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
       children: /* @__PURE__ */ jsxs(ActionSheet, {
-        scrollable: !isDragging,
         children: [
           /* @__PURE__ */ jsx(BottomSheetTitleHeader, {
             title: `Pick Color \u2014 ${title}`
           }),
-          /* @__PURE__ */ jsxs(import_react_native18.ScrollView, {
+          /* @__PURE__ */ jsxs(import_react_native19.ScrollView, {
             scrollEnabled: !isDragging,
+            showsVerticalScrollIndicator: false,
+            keyboardShouldPersistTaps: "handled",
+            style: styles.scrollWrap,
             contentContainerStyle: styles.container,
             children: [
-              /* @__PURE__ */ jsxs(import_react_native18.View, {
+              /* @__PURE__ */ jsxs(import_react_native19.View, {
                 style: styles.previewRow,
                 children: [
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     style: [
                       styles.bigSwatch,
                       {
@@ -8179,25 +8434,35 @@
                       }
                     ]
                   }),
-                  /* @__PURE__ */ jsxs(import_react_native18.View, {
+                  /* @__PURE__ */ jsxs(import_react_native19.View, {
                     style: {
                       flex: 1,
-                      gap: 2
+                      gap: 1
                     },
                     children: [
                       /* @__PURE__ */ jsx(Text, {
                         variant: "heading-md/semibold",
+                        numberOfLines: 1,
                         children: title
                       }),
-                      /* @__PURE__ */ jsxs(Text, {
+                      /* @__PURE__ */ jsx(Text, {
                         variant: "text-sm/medium",
                         color: "text-muted",
-                        children: [
-                          "Selected: ",
-                          picked
-                        ]
+                        children: picked
                       })
                     ]
+                  }),
+                  /* @__PURE__ */ jsx(IconButton, {
+                    size: "sm",
+                    variant: "secondary",
+                    icon: findAssetId("CopyIcon"),
+                    onPress: handleCopyColor
+                  }),
+                  /* @__PURE__ */ jsx(IconButton, {
+                    size: "sm",
+                    variant: "secondary",
+                    icon: findAssetId("ClipboardListIcon"),
+                    onPress: handlePasteColor
                   }),
                   /* @__PURE__ */ jsx(Button, {
                     size: "sm",
@@ -8207,7 +8472,7 @@
                   })
                 ]
               }),
-              /* @__PURE__ */ jsxs(import_react_native18.View, {
+              /* @__PURE__ */ jsxs(import_react_native19.View, {
                 ref: padRef,
                 style: styles.padShell,
                 onLayout: (e) => {
@@ -8217,12 +8482,12 @@
                 },
                 ...padResponder.panHandlers,
                 children: [
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     style: styles.padGrid,
                     pointerEvents: "none",
-                    children: padGrid.map((row, rIdx) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                    children: padGrid.map((row, rIdx) => /* @__PURE__ */ jsx(import_react_native19.View, {
                       style: styles.padRow,
-                      children: row.map((cellHex, cIdx) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                      children: row.map((cellHex, cIdx) => /* @__PURE__ */ jsx(import_react_native19.View, {
                         style: [
                           styles.padCell,
                           {
@@ -8232,7 +8497,7 @@
                       }, cIdx))
                     }, rIdx))
                   }),
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     pointerEvents: "none",
                     style: [
                       styles.padThumb,
@@ -8245,7 +8510,7 @@
                   })
                 ]
               }),
-              /* @__PURE__ */ jsxs(import_react_native18.View, {
+              /* @__PURE__ */ jsxs(import_react_native19.View, {
                 ref: hueRef,
                 style: styles.hueShell,
                 onLayout: (e) => {
@@ -8255,10 +8520,10 @@
                 },
                 ...hueResponder.panHandlers,
                 children: [
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     style: styles.hueTrack,
                     pointerEvents: "none",
-                    children: HUE_COLORS.map((cHex, i) => /* @__PURE__ */ jsx(import_react_native18.View, {
+                    children: HUE_COLORS.map((cHex, i) => /* @__PURE__ */ jsx(import_react_native19.View, {
                       style: [
                         styles.hueSlice,
                         {
@@ -8267,7 +8532,7 @@
                       ]
                     }, i))
                   }),
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     pointerEvents: "none",
                     style: [
                       styles.hueThumb,
@@ -8299,7 +8564,34 @@
                   })
                 ]
               }),
-              /* @__PURE__ */ jsxs(import_react_native18.View, {
+              lookSwatches.length > 0 && /* @__PURE__ */ jsxs(import_react_native19.View, {
+                style: styles.group,
+                children: [
+                  /* @__PURE__ */ jsx(Text, {
+                    variant: "eyebrow",
+                    color: "text-muted",
+                    children: "In This Look (Tap to Reuse)"
+                  }),
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
+                    style: styles.swatchGrid,
+                    children: lookSwatches.map((hex) => {
+                      var isSelected = picked.toUpperCase() === hex.toUpperCase();
+                      return /* @__PURE__ */ jsx(import_react_native19.TouchableOpacity, {
+                        activeOpacity: 0.75,
+                        onPress: () => commitHex(hex),
+                        style: [
+                          styles.swatch,
+                          {
+                            backgroundColor: hex
+                          },
+                          isSelected && styles.swatchSelected
+                        ]
+                      }, `look-${hex}`);
+                    })
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs(import_react_native19.View, {
                 style: styles.group,
                 children: [
                   /* @__PURE__ */ jsx(Text, {
@@ -8307,11 +8599,11 @@
                     color: "text-muted",
                     children: "Quick Designer Picks"
                   }),
-                  /* @__PURE__ */ jsx(import_react_native18.View, {
+                  /* @__PURE__ */ jsx(import_react_native19.View, {
                     style: styles.swatchGrid,
                     children: QUICK_SWATCHES.map((hex) => {
                       var isSelected = picked.toUpperCase() === hex.toUpperCase();
-                      return /* @__PURE__ */ jsx(import_react_native18.TouchableOpacity, {
+                      return /* @__PURE__ */ jsx(import_react_native19.TouchableOpacity, {
                         activeOpacity: 0.75,
                         onPress: () => commitHex(hex),
                         style: [
@@ -8328,7 +8620,7 @@
               }),
               /* @__PURE__ */ jsx(TextInput, {
                 size: "md",
-                label: "Or type a custom color code",
+                label: "Or type a color code",
                 placeholder: "#6B7BFF",
                 value: hexInput,
                 onChange: handleHexChange,
@@ -8341,7 +8633,7 @@
       })
     });
   }
-  var import_react3, import_react_native18, PAD_ROWS, PAD_COLS, HUE_SLICES, QUICK_SWATCHES, HUE_COLORS, styles;
+  var import_react3, import_react_native19, PAD_ROWS, PAD_COLS, HUE_SLICES, QUICK_SWATCHES, HUE_COLORS, styles;
   var init_ColorPickerSheet = __esm({
     "src/core/ui/settings/pages/ThemeStudio/ColorPickerSheet.tsx"() {
       "use strict";
@@ -8349,11 +8641,14 @@
       init_promiseAllSettled();
       init_jsxRuntime();
       init_colorMath();
+      init_assets();
       init_sheets();
+      init_toasts();
+      init_common();
       init_components();
       init_components2();
       import_react3 = __toESM(require_react());
-      import_react_native18 = __toESM(require_react_native());
+      import_react_native19 = __toESM(require_react_native());
       PAD_ROWS = 12;
       PAD_COLS = 14;
       HUE_SLICES = 36;
@@ -8386,27 +8681,30 @@
       HUE_COLORS = Array.from({
         length: HUE_SLICES
       }, (_2, i) => hsvToHex(i / HUE_SLICES * 360, 1, 1));
-      styles = import_react_native18.StyleSheet.create({
+      styles = import_react_native19.StyleSheet.create({
+        scrollWrap: {
+          maxHeight: 540
+        },
         container: {
-          paddingHorizontal: 16,
-          paddingTop: 8,
-          paddingBottom: 28,
-          gap: 14
+          paddingHorizontal: 14,
+          paddingTop: 6,
+          paddingBottom: 24,
+          gap: 12
         },
         previewRow: {
           flexDirection: "row",
           alignItems: "center",
-          gap: 12
+          gap: 8
         },
         bigSwatch: {
-          width: 42,
-          height: 42,
-          borderRadius: 21,
+          width: 38,
+          height: 38,
+          borderRadius: 19,
           borderWidth: 2,
           borderColor: "#FFFFFF55"
         },
         padShell: {
-          height: 168,
+          height: 152,
           borderRadius: 14,
           overflow: "hidden",
           borderWidth: 1,
@@ -8435,8 +8733,8 @@
           marginTop: -11
         },
         hueShell: {
-          height: 32,
-          borderRadius: 16,
+          height: 30,
+          borderRadius: 15,
           overflow: "hidden",
           borderWidth: 1,
           borderColor: "#FFFFFF30",
@@ -8452,26 +8750,26 @@
         },
         hueThumb: {
           position: "absolute",
-          width: 26,
-          height: 26,
-          borderRadius: 13,
+          width: 24,
+          height: 24,
+          borderRadius: 12,
           borderWidth: 3,
           borderColor: "#FFFFFF",
-          marginLeft: -13,
+          marginLeft: -12,
           top: 2
         },
         group: {
-          gap: 8
+          gap: 6
         },
         swatchGrid: {
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: 10
+          gap: 8
         },
         swatch: {
-          width: 32,
-          height: 32,
-          borderRadius: 16,
+          width: 29,
+          height: 29,
+          borderRadius: 15,
           borderWidth: 1.5,
           borderColor: "#FFFFFF33"
         },
@@ -8489,14 +8787,14 @@
   });
 
   // src/core/ui/settings/pages/ThemeStudio/MiniPreviewCard.tsx
-  function MiniPreviewCard({ look }) {
+  function MiniPreviewCard({ look, compact = false }) {
     var c2 = look.colors;
     var wpUrl = look.wallpaper?.url?.trim();
-    var hasWallpaper = Boolean(wpUrl && /^https?:\/\//i.test(wpUrl));
+    var hasWallpaper = isValidWallpaperUri(wpUrl);
     var wpOverlay = rgbaCss(c2.chatBg, 1 - Math.max(0.05, Math.min(0.95, look.wallpaper?.opacity ?? 0.45)));
     var borderCol = rgbaCss(c2.textPrimary, 0.14);
     var mentionBg = rgbaCss(c2.mentionGlow, 0.2);
-    var chatBody = /* @__PURE__ */ jsxs(import_react_native19.View, {
+    var chatBody = /* @__PURE__ */ jsxs(import_react_native20.View, {
       style: [
         styles2.chatBody,
         {
@@ -8504,16 +8802,17 @@
         }
       ],
       children: [
-        /* @__PURE__ */ jsxs(import_react_native19.View, {
+        /* @__PURE__ */ jsxs(import_react_native20.View, {
           style: [
             styles2.header,
+            compact && styles2.headerCompact,
             {
               backgroundColor: c2.elevatedBg,
               borderBottomColor: borderCol
             }
           ],
           children: [
-            /* @__PURE__ */ jsx(import_react_native19.Text, {
+            /* @__PURE__ */ jsx(import_react_native20.Text, {
               style: [
                 styles2.channelHash,
                 {
@@ -8522,7 +8821,7 @@
               ],
               children: "#"
             }),
-            /* @__PURE__ */ jsx(import_react_native19.Text, {
+            /* @__PURE__ */ jsx(import_react_native20.Text, {
               style: [
                 styles2.channelName,
                 {
@@ -8532,14 +8831,14 @@
               numberOfLines: 1,
               children: "hangout"
             }),
-            /* @__PURE__ */ jsx(import_react_native19.View, {
+            /* @__PURE__ */ jsx(import_react_native20.View, {
               style: [
                 styles2.badgePill,
                 {
                   backgroundColor: c2.accent
                 }
               ],
-              children: /* @__PURE__ */ jsx(import_react_native19.Text, {
+              children: /* @__PURE__ */ jsx(import_react_native20.Text, {
                 style: styles2.badgeText,
                 numberOfLines: 1,
                 children: look.name || "Live Draft"
@@ -8547,31 +8846,35 @@
             })
           ]
         }),
-        /* @__PURE__ */ jsxs(import_react_native19.View, {
-          style: styles2.messages,
+        /* @__PURE__ */ jsxs(import_react_native20.View, {
+          style: [
+            styles2.messages,
+            compact && styles2.messagesCompact
+          ],
           children: [
-            /* @__PURE__ */ jsxs(import_react_native19.View, {
+            /* @__PURE__ */ jsxs(import_react_native20.View, {
               style: styles2.msgRow,
               children: [
-                /* @__PURE__ */ jsx(import_react_native19.View, {
+                /* @__PURE__ */ jsx(import_react_native20.View, {
                   style: [
                     styles2.avatar,
+                    compact && styles2.avatarCompact,
                     {
                       backgroundColor: c2.accent
                     }
                   ],
-                  children: /* @__PURE__ */ jsx(import_react_native19.Text, {
+                  children: /* @__PURE__ */ jsx(import_react_native20.Text, {
                     style: styles2.avatarLetter,
                     children: "A"
                   })
                 }),
-                /* @__PURE__ */ jsxs(import_react_native19.View, {
+                /* @__PURE__ */ jsxs(import_react_native20.View, {
                   style: styles2.msgContent,
                   children: [
-                    /* @__PURE__ */ jsxs(import_react_native19.View, {
+                    /* @__PURE__ */ jsxs(import_react_native20.View, {
                       style: styles2.msgMeta,
                       children: [
-                        /* @__PURE__ */ jsx(import_react_native19.Text, {
+                        /* @__PURE__ */ jsx(import_react_native20.Text, {
                           style: [
                             styles2.author,
                             {
@@ -8580,28 +8883,28 @@
                           ],
                           children: "Alex"
                         }),
-                        /* @__PURE__ */ jsx(import_react_native19.Text, {
+                        /* @__PURE__ */ jsx(import_react_native20.Text, {
                           style: [
                             styles2.time,
                             {
                               color: c2.textMuted
                             }
                           ],
-                          children: "Today at 9:14 AM"
+                          children: "9:14 AM"
                         })
                       ]
                     }),
-                    /* @__PURE__ */ jsxs(import_react_native19.View, {
+                    /* @__PURE__ */ jsxs(import_react_native20.View, {
                       style: styles2.msgLine,
                       children: [
-                        /* @__PURE__ */ jsx(import_react_native19.View, {
+                        /* @__PURE__ */ jsx(import_react_native20.View, {
                           style: [
                             styles2.mentionPill,
                             {
                               backgroundColor: mentionBg
                             }
                           ],
-                          children: /* @__PURE__ */ jsx(import_react_native19.Text, {
+                          children: /* @__PURE__ */ jsx(import_react_native20.Text, {
                             style: [
                               styles2.mentionText,
                               {
@@ -8611,7 +8914,7 @@
                             children: "@you"
                           })
                         }),
-                        /* @__PURE__ */ jsxs(import_react_native19.Text, {
+                        /* @__PURE__ */ jsxs(import_react_native20.Text, {
                           style: [
                             styles2.bodyText,
                             {
@@ -8630,9 +8933,10 @@
                 })
               ]
             }),
-            /* @__PURE__ */ jsxs(import_react_native19.View, {
+            /* @__PURE__ */ jsxs(import_react_native20.View, {
               style: [
                 styles2.embedCard,
+                compact && styles2.embedCardCompact,
                 {
                   backgroundColor: c2.surfaceBg,
                   borderLeftColor: c2.accent,
@@ -8640,7 +8944,7 @@
                 }
               ],
               children: [
-                /* @__PURE__ */ jsx(import_react_native19.Text, {
+                /* @__PURE__ */ jsx(import_react_native20.Text, {
                   style: [
                     styles2.embedTitle,
                     {
@@ -8650,7 +8954,7 @@
                   numberOfLines: 1,
                   children: "Sidebars & Cards Surface"
                 }),
-                /* @__PURE__ */ jsx(import_react_native19.Text, {
+                !compact && /* @__PURE__ */ jsx(import_react_native20.Text, {
                   style: [
                     styles2.embedSub,
                     {
@@ -8664,18 +8968,22 @@
             })
           ]
         }),
-        /* @__PURE__ */ jsx(import_react_native19.View, {
-          style: styles2.composerWrap,
-          children: /* @__PURE__ */ jsxs(import_react_native19.View, {
+        /* @__PURE__ */ jsx(import_react_native20.View, {
+          style: [
+            styles2.composerWrap,
+            compact && styles2.composerWrapCompact
+          ],
+          children: /* @__PURE__ */ jsxs(import_react_native20.View, {
             style: [
               styles2.composerPill,
+              compact && styles2.composerPillCompact,
               {
                 backgroundColor: c2.inputBg,
                 borderColor: borderCol
               }
             ],
             children: [
-              /* @__PURE__ */ jsx(import_react_native19.Text, {
+              /* @__PURE__ */ jsx(import_react_native20.Text, {
                 style: [
                   styles2.composerPlaceholder,
                   {
@@ -8685,9 +8993,10 @@
                 numberOfLines: 1,
                 children: "Message #hangout"
               }),
-              /* @__PURE__ */ jsx(import_react_native19.View, {
+              /* @__PURE__ */ jsx(import_react_native20.View, {
                 style: [
                   styles2.sendDot,
+                  compact && styles2.sendDotCompact,
                   {
                     backgroundColor: c2.accent
                   }
@@ -8698,7 +9007,7 @@
         })
       ]
     });
-    return /* @__PURE__ */ jsx(import_react_native19.View, {
+    return /* @__PURE__ */ jsx(import_react_native20.View, {
       style: [
         styles2.shell,
         {
@@ -8706,7 +9015,7 @@
           backgroundColor: c2.chatBg
         }
       ],
-      children: hasWallpaper ? /* @__PURE__ */ jsx(import_react_native19.ImageBackground, {
+      children: hasWallpaper ? /* @__PURE__ */ jsx(import_react_native20.ImageBackground, {
         source: {
           uri: wpUrl
         },
@@ -8717,7 +9026,7 @@
       }) : chatBody
     });
   }
-  var import_react4, import_react_native19, styles2;
+  var import_react4, import_react_native20, styles2;
   var init_MiniPreviewCard = __esm({
     "src/core/ui/settings/pages/ThemeStudio/MiniPreviewCard.tsx"() {
       "use strict";
@@ -8725,11 +9034,12 @@
       init_promiseAllSettled();
       init_jsxRuntime();
       init_colorMath();
+      init_wallpaperPicker();
       import_react4 = __toESM(require_react());
-      import_react_native19 = __toESM(require_react_native());
-      styles2 = import_react_native19.StyleSheet.create({
+      import_react_native20 = __toESM(require_react_native());
+      styles2 = import_react_native20.StyleSheet.create({
         shell: {
-          borderRadius: 18,
+          borderRadius: 16,
           borderWidth: 1,
           overflow: "hidden"
         },
@@ -8744,27 +9054,31 @@
           alignItems: "center",
           paddingHorizontal: 14,
           paddingVertical: 10,
-          borderBottomWidth: import_react_native19.StyleSheet.hairlineWidth,
+          borderBottomWidth: import_react_native20.StyleSheet.hairlineWidth,
           gap: 6
         },
+        headerCompact: {
+          paddingHorizontal: 12,
+          paddingVertical: 7
+        },
         channelHash: {
-          fontSize: 16,
+          fontSize: 15,
           fontWeight: "700"
         },
         channelName: {
-          fontSize: 14,
+          fontSize: 13,
           fontWeight: "700",
           flex: 1
         },
         badgePill: {
-          paddingHorizontal: 10,
-          paddingVertical: 3,
+          paddingHorizontal: 9,
+          paddingVertical: 2,
           borderRadius: 999,
           maxWidth: 150
         },
         badgeText: {
           color: "#FFFFFF",
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: "700"
         },
         messages: {
@@ -8772,9 +9086,14 @@
           paddingVertical: 12,
           gap: 10
         },
+        messagesCompact: {
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          gap: 7
+        },
         msgRow: {
           flexDirection: "row",
-          gap: 10,
+          gap: 9,
           alignItems: "flex-start"
         },
         avatar: {
@@ -8784,14 +9103,19 @@
           alignItems: "center",
           justifyContent: "center"
         },
+        avatarCompact: {
+          width: 26,
+          height: 26,
+          borderRadius: 13
+        },
         avatarLetter: {
           color: "#FFFFFF",
-          fontSize: 13,
+          fontSize: 12,
           fontWeight: "700"
         },
         msgContent: {
           flex: 1,
-          gap: 3
+          gap: 2
         },
         msgMeta: {
           flexDirection: "row",
@@ -8799,7 +9123,7 @@
           gap: 6
         },
         author: {
-          fontSize: 13,
+          fontSize: 12,
           fontWeight: "700"
         },
         time: {
@@ -8816,22 +9140,26 @@
           borderRadius: 5
         },
         mentionText: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: "700"
         },
         bodyText: {
           fontSize: 12
         },
         embedCard: {
-          borderRadius: 10,
-          borderWidth: import_react_native19.StyleSheet.hairlineWidth,
+          borderRadius: 9,
+          borderWidth: import_react_native20.StyleSheet.hairlineWidth,
           borderLeftWidth: 3,
           paddingHorizontal: 10,
           paddingVertical: 8,
           gap: 2
         },
+        embedCardCompact: {
+          paddingHorizontal: 9,
+          paddingVertical: 5
+        },
         embedTitle: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: "700"
         },
         embedSub: {
@@ -8842,24 +9170,39 @@
           paddingBottom: 12,
           paddingTop: 2
         },
+        composerWrapCompact: {
+          paddingHorizontal: 10,
+          paddingBottom: 8,
+          paddingTop: 0
+        },
         composerPill: {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
           borderRadius: 999,
-          borderWidth: import_react_native19.StyleSheet.hairlineWidth,
+          borderWidth: import_react_native20.StyleSheet.hairlineWidth,
           paddingLeft: 14,
           paddingRight: 8,
           paddingVertical: 8
         },
+        composerPillCompact: {
+          paddingLeft: 12,
+          paddingRight: 6,
+          paddingVertical: 5
+        },
         composerPlaceholder: {
-          fontSize: 12,
+          fontSize: 11,
           flex: 1
         },
         sendDot: {
           width: 22,
           height: 22,
           borderRadius: 11
+        },
+        sendDotCompact: {
+          width: 18,
+          height: 18,
+          borderRadius: 9
         }
       });
     }
@@ -8871,7 +9214,7 @@
     default: () => ThemeStudio
   });
   function ColorDot({ color: color2, size = 22 }) {
-    return /* @__PURE__ */ jsx(import_react_native20.View, {
+    return /* @__PURE__ */ jsx(import_react_native21.View, {
       style: {
         width: size,
         height: size,
@@ -8883,7 +9226,7 @@
     });
   }
   function PaletteDots({ colors }) {
-    return /* @__PURE__ */ jsxs(import_react_native20.View, {
+    return /* @__PURE__ */ jsxs(import_react_native21.View, {
       style: {
         flexDirection: "row",
         alignItems: "center",
@@ -9004,6 +9347,9 @@
     var [draft, setDraftState] = (0, import_react5.useState)(() => readDraftSafe());
     var [activeLookId, setActiveLookIdState] = (0, import_react5.useState)(() => readActiveLookIdSafe());
     var [savedLooks, setSavedLooksState] = (0, import_react5.useState)(() => readSavedLooksSafe());
+    var [activeTab, setActiveTab] = (0, import_react5.useState)("colors");
+    var [previewExpanded, setPreviewExpanded] = (0, import_react5.useState)(true);
+    var [pickingPhoto, setPickingPhoto] = (0, import_react5.useState)(false);
     var commitDraft = (next) => {
       var clean = cloneLook(next);
       setDraftState(clean);
@@ -9046,9 +9392,27 @@
           BundleUpdaterManager.reload();
           return;
         }
-        showToast(`Saved "${clean.name}"! Swipe-close & reopen Discord once to paint native chats 100%`, findAssetId("CheckmarkSmallIcon"));
+        showToast(`Saved "${clean.name}"! Tap Apply & Reload or reopen Discord to refresh all chats`, findAssetId("CheckmarkSmallIcon"));
       } catch (e) {
         showToast(`Apply error: ${String(e?.message || e).slice(0, 80)}`, findAssetId("Small"));
+      }
+    })();
+    var handlePickGalleryWallpaper = () => _async_to_generator(function* () {
+      if (pickingPhoto)
+        return;
+      setPickingPhoto(true);
+      try {
+        var pickedUri = yield pickWallpaperFromGallery(draft.wallpaper?.url);
+        if (pickedUri) {
+          updateWallpaper({
+            url: pickedUri
+          });
+          showToast("Wallpaper added! Check your Live Preview above", findAssetId("ImageIcon"));
+        }
+      } catch (e) {
+        showToast(String(e?.message || "Could not open photo gallery"), findAssetId("Small"));
+      } finally {
+        setPickingPhoto(false);
       }
     })();
     var handleRemixCurrent = () => {
@@ -9058,7 +9422,8 @@
         return;
       }
       commitDraft(extracted);
-      showToast(`Loaded "${extracted.name}" into editor!`, findAssetId("PaintPaletteIcon"));
+      setActiveTab("colors");
+      showToast(`Loaded "${extracted.name}" into Colors!`, findAssetId("PaintPaletteIcon"));
     };
     var handleSaveLook = (name) => {
       var newLook = {
@@ -9076,9 +9441,10 @@
       applyLookAndNotify(newLook, newLook.id, false);
     };
     var handleShareLook = (look) => {
+      var hasPrivatePhoto = isLocalWallpaperUri(look.wallpaper?.url);
       var code = encodeLookShareCode(look);
       clipboard.setString(code);
-      showToast(`Copied "${look.name}" share code! Paste it in chat`, findAssetId("CopyIcon"));
+      showToast(hasPrivatePhoto ? `Copied "${look.name}" colors! (Your private gallery photo stays on your phone)` : `Copied "${look.name}" share code! Paste it in chat`, findAssetId("CopyIcon"));
     };
     var handleImportLook = (look) => _async_to_generator(function* () {
       var imported = {
@@ -9126,319 +9492,428 @@
       try {
         setActiveLookIdState("");
         yield clearStudioTheme();
-        showToast("Cleared custom theme! Tap Reload if any screen lingers", findAssetId("CheckmarkSmallIcon"));
+        showToast("Cleared custom theme! Reopen Discord if any screen lingers", findAssetId("CheckmarkSmallIcon"));
       } catch (e) {
         showToast(`Clear error: ${String(e?.message || e).slice(0, 60)}`, findAssetId("Small"));
       }
     })();
+    var handleCopySlotColor = (label, hex) => {
+      clipboard.setString(hex);
+      showToast(`Copied ${label} (${hex})`, findAssetId("CopyIcon"));
+    };
     var blurVal = Math.round(draft.wallpaper?.blur ?? 6);
     var opacityPct = Math.round((draft.wallpaper?.opacity ?? 0.45) * 100);
+    var wallpaperUrl = draft.wallpaper?.url?.trim() || "";
+    var usingGalleryWallpaper = isLocalWallpaperUri(wallpaperUrl);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
-      children: /* @__PURE__ */ jsx(import_react_native20.ScrollView, {
-        style: {
-          flex: 1
-        },
-        contentContainerStyle: {
-          paddingBottom: 48
-        },
-        children: /* @__PURE__ */ jsxs(Stack, {
-          style: {
-            paddingVertical: 18,
-            paddingHorizontal: 12
-          },
-          spacing: 20,
-          children: [
-            /* @__PURE__ */ jsxs(Stack, {
-              spacing: 10,
-              children: [
-                /* @__PURE__ */ jsx(MiniPreviewCard, {
-                  look: draft
-                }),
-                /* @__PURE__ */ jsxs(Stack, {
-                  direction: "horizontal",
-                  spacing: 8,
+      children: /* @__PURE__ */ jsxs(import_react_native21.View, {
+        style: styles3.root,
+        children: [
+          /* @__PURE__ */ jsxs(import_react_native21.View, {
+            style: styles3.pinnedDock,
+            children: [
+              previewExpanded ? /* @__PURE__ */ jsx(MiniPreviewCard, {
+                look: draft,
+                compact: true
+              }) : /* @__PURE__ */ jsxs(import_react_native21.TouchableOpacity, {
+                activeOpacity: 0.75,
+                onPress: () => setPreviewExpanded(true),
+                style: styles3.collapsedPreviewBar,
+                children: [
+                  /* @__PURE__ */ jsx(PaletteDots, {
+                    colors: draft.colors
+                  }),
+                  /* @__PURE__ */ jsx(Text, {
+                    variant: "text-sm/semibold",
+                    style: {
+                      flex: 1
+                    },
+                    numberOfLines: 1,
+                    children: draft.name || "Live Preview"
+                  }),
+                  /* @__PURE__ */ jsx(Text, {
+                    variant: "text-xs/semibold",
+                    color: "text-muted",
+                    children: "Show Preview"
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs(import_react_native21.View, {
+                style: styles3.actionRow,
+                children: [
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: "primary",
+                    text: "Apply & Reload",
+                    icon: findAssetId("RetryIcon"),
+                    grow: true,
+                    onPress: () => applyLookAndNotify(draft, activeLookId || "draft:custom", true)
+                  }),
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: "secondary",
+                    text: "Save Look",
+                    icon: findAssetId("PlusLargeIcon"),
+                    grow: true,
+                    onPress: () => openAlert("ThemeStudioSaveLook", /* @__PURE__ */ jsx(SaveLookModal, {
+                      initialName: draft.name || "My Custom Look",
+                      onSave: handleSaveLook
+                    }))
+                  }),
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: "tertiary",
+                    text: previewExpanded ? "Hide" : "Show",
+                    onPress: () => setPreviewExpanded((prev) => !prev)
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs(import_react_native21.View, {
+                style: styles3.tabRow,
+                children: [
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: activeTab === "colors" ? "primary" : "secondary",
+                    text: "Colors",
+                    grow: true,
+                    onPress: () => setActiveTab("colors")
+                  }),
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: activeTab === "wallpaper" ? "primary" : "secondary",
+                    text: "Wallpaper",
+                    grow: true,
+                    onPress: () => setActiveTab("wallpaper")
+                  }),
+                  /* @__PURE__ */ jsx(Button, {
+                    size: "sm",
+                    variant: activeTab === "looks" ? "primary" : "secondary",
+                    text: "Looks & Share",
+                    grow: true,
+                    onPress: () => setActiveTab("looks")
+                  })
+                ]
+              })
+            ]
+          }),
+          /* @__PURE__ */ jsxs(import_react_native21.ScrollView, {
+            style: {
+              flex: 1
+            },
+            contentContainerStyle: styles3.scrollContent,
+            keyboardShouldPersistTaps: "handled",
+            children: [
+              activeTab === "colors" && /* @__PURE__ */ jsx(Stack, {
+                spacing: 16,
+                children: /* @__PURE__ */ jsxs(TableRowGroup, {
+                  title: "Customize Every Color",
                   children: [
-                    /* @__PURE__ */ jsx(Button, {
-                      size: "md",
-                      variant: "primary",
-                      text: "Apply & Reload",
-                      icon: findAssetId("RetryIcon"),
-                      grow: true,
-                      onPress: () => applyLookAndNotify(draft, activeLookId || "draft:custom", true)
+                    COLOR_SLOTS.map((slot) => {
+                      var currentHex = draft.colors[slot.key];
+                      return /* @__PURE__ */ jsx(TableRow, {
+                        label: slot.label,
+                        subLabel: `${slot.subLabel} \xB7 ${currentHex}`,
+                        trailing: /* @__PURE__ */ jsxs(import_react_native21.View, {
+                          style: styles3.colorRowTrailing,
+                          children: [
+                            /* @__PURE__ */ jsx(ColorDot, {
+                              color: currentHex
+                            }),
+                            /* @__PURE__ */ jsx(IconButton, {
+                              size: "sm",
+                              variant: "secondary",
+                              icon: findAssetId("CopyIcon"),
+                              onPress: () => handleCopySlotColor(slot.label, currentHex)
+                            })
+                          ]
+                        }),
+                        onPress: () => showSheet("ThemeStudioColorPicker", ColorPickerSheet, {
+                          title: slot.label,
+                          initialColor: currentHex,
+                          lookColors: draft.colors,
+                          onSelect: (hex) => updateDraftColor(slot.key, hex)
+                        })
+                      }, slot.key);
                     }),
-                    /* @__PURE__ */ jsx(Button, {
-                      size: "md",
-                      variant: "secondary",
-                      text: "Save Look",
-                      icon: findAssetId("PlusLargeIcon"),
-                      grow: true,
-                      onPress: () => openAlert("ThemeStudioSaveLook", /* @__PURE__ */ jsx(SaveLookModal, {
-                        initialName: draft.name || "My Custom Look",
-                        onSave: handleSaveLook
-                      }))
+                    /* @__PURE__ */ jsx(TableSwitchRow, {
+                      label: "Light Theme Base",
+                      subLabel: "Turn on only if you're designing a bright daytime theme",
+                      icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                        source: findAssetId(draft.baseMode === "light" ? "ThemeLightIcon" : "ThemeDarkIcon")
+                      }),
+                      value: draft.baseMode === "light",
+                      onValueChange: (v2) => {
+                        commitDraft({
+                          ...draft,
+                          baseMode: v2 ? "light" : "dark"
+                        });
+                      }
                     })
                   ]
-                }),
-                /* @__PURE__ */ jsx(Button, {
-                  size: "sm",
-                  variant: "tertiary",
-                  text: "Quick Apply (No Reload)",
-                  icon: findAssetId("PaintPaletteIcon"),
-                  onPress: () => applyLookAndNotify(draft, activeLookId || "draft:custom", false)
                 })
-              ]
-            }),
-            /* @__PURE__ */ jsxs(TableRowGroup, {
-              title: "Signature Looks",
-              children: [
-                SIGNATURE_PRESETS.map((preset) => /* @__PURE__ */ jsx(TableRow, {
-                  label: preset.look.name,
-                  subLabel: preset.subtitle,
-                  trailing: /* @__PURE__ */ jsxs(import_react_native20.View, {
-                    style: {
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8
-                    },
-                    children: [
-                      /* @__PURE__ */ jsx(PaletteDots, {
-                        colors: preset.look.colors
-                      }),
-                      activeLookId === preset.id && /* @__PURE__ */ jsx(TableRow.TrailingText, {
-                        text: "On"
+              }),
+              activeTab === "wallpaper" && /* @__PURE__ */ jsx(Stack, {
+                spacing: 16,
+                children: /* @__PURE__ */ jsxs(TableRowGroup, {
+                  title: "Chat Wallpaper (Wallpaper Glass)",
+                  children: [
+                    /* @__PURE__ */ jsx(TableRow, {
+                      label: /* @__PURE__ */ jsxs(Stack, {
+                        spacing: 10,
+                        children: [
+                          /* @__PURE__ */ jsx(Button, {
+                            size: "md",
+                            variant: "primary",
+                            text: pickingPhoto ? "Opening Gallery..." : "Choose Photo from Gallery",
+                            icon: findAssetId("ImageIcon"),
+                            loading: pickingPhoto,
+                            disabled: pickingPhoto,
+                            onPress: handlePickGalleryWallpaper
+                          }),
+                          usingGalleryWallpaper && /* @__PURE__ */ jsxs(import_react_native21.View, {
+                            style: styles3.galleryActiveBar,
+                            children: [
+                              /* @__PURE__ */ jsx(Text, {
+                                variant: "text-sm/semibold",
+                                style: {
+                                  flex: 1
+                                },
+                                children: "Using private photo from your Gallery"
+                              }),
+                              /* @__PURE__ */ jsx(Button, {
+                                size: "sm",
+                                variant: "destructive",
+                                text: "Remove",
+                                icon: findAssetId("TrashIcon"),
+                                onPress: () => {
+                                  updateWallpaper({
+                                    url: ""
+                                  });
+                                  showToast("Removed gallery wallpaper", findAssetId("TrashIcon"));
+                                }
+                              })
+                            ]
+                          }),
+                          /* @__PURE__ */ jsx(TextInput, {
+                            size: "md",
+                            label: "Or paste an image link",
+                            placeholder: "https://... (leave empty for pure colors)",
+                            value: usingGalleryWallpaper ? "" : wallpaperUrl,
+                            onChange: (v2) => updateWallpaper({
+                              url: v2
+                            })
+                          }),
+                          /* @__PURE__ */ jsxs(Stack, {
+                            direction: "horizontal",
+                            spacing: 8,
+                            children: [
+                              /* @__PURE__ */ jsx(Button, {
+                                size: "sm",
+                                variant: "secondary",
+                                text: "Paste Link",
+                                icon: findAssetId("ClipboardListIcon"),
+                                grow: true,
+                                onPress: () => clipboard.getString().then((s) => {
+                                  if (s)
+                                    updateWallpaper({
+                                      url: s.trim()
+                                    });
+                                })
+                              }),
+                              /* @__PURE__ */ jsx(Button, {
+                                size: "sm",
+                                variant: "tertiary",
+                                text: "Clear",
+                                icon: findAssetId("TrashIcon"),
+                                onPress: () => updateWallpaper({
+                                  url: ""
+                                })
+                              })
+                            ]
+                          })
+                        ]
                       })
-                    ]
-                  }),
-                  onPress: () => applyLookAndNotify(preset.look, preset.id, false)
-                }, preset.id)),
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Remix Current Theme",
-                  subLabel: "Pull colors from any active community theme into this studio",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("PencilIcon")
-                  }),
-                  onPress: handleRemixCurrent
-                })
-              ]
-            }),
-            /* @__PURE__ */ jsxs(TableRowGroup, {
-              title: "Customize Every Color",
-              children: [
-                COLOR_SLOTS.map((slot) => /* @__PURE__ */ jsx(TableRow, {
-                  label: slot.label,
-                  subLabel: slot.subLabel,
-                  trailing: /* @__PURE__ */ jsx(ColorDot, {
-                    color: draft.colors[slot.key]
-                  }),
-                  onPress: () => showSheet("ThemeStudioColorPicker", ColorPickerSheet, {
-                    title: slot.label,
-                    initialColor: draft.colors[slot.key],
-                    onSelect: (hex) => updateDraftColor(slot.key, hex)
-                  })
-                }, slot.key)),
-                /* @__PURE__ */ jsx(TableSwitchRow, {
-                  label: "Light Theme Base",
-                  subLabel: "Turn on only if you're designing a bright daytime theme",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId(draft.baseMode === "light" ? "ThemeLightIcon" : "ThemeDarkIcon")
-                  }),
-                  value: draft.baseMode === "light",
-                  onValueChange: (v2) => {
-                    commitDraft({
-                      ...draft,
-                      baseMode: v2 ? "light" : "dark"
-                    });
-                  }
-                })
-              ]
-            }),
-            /* @__PURE__ */ jsxs(TableRowGroup, {
-              title: "Chat Wallpaper (Wallpaper Glass)",
-              children: [
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: /* @__PURE__ */ jsxs(Stack, {
-                    spacing: 8,
-                    children: [
-                      /* @__PURE__ */ jsx(TextInput, {
-                        size: "md",
-                        label: "Wallpaper Image Link",
-                        placeholder: "https://... (leave empty for pure colors)",
-                        value: draft.wallpaper?.url || "",
-                        onChange: (v2) => updateWallpaper({
-                          url: v2
-                        })
+                    }),
+                    /* @__PURE__ */ jsx(TableRow, {
+                      label: "Wallpaper Blur",
+                      subLabel: `Softness: ${blurVal} (higher = dreamier frosted glass)`,
+                      icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                        source: findAssetId("ImageIcon")
                       }),
-                      /* @__PURE__ */ jsxs(Stack, {
-                        direction: "horizontal",
-                        spacing: 8,
+                      trailing: /* @__PURE__ */ jsxs(import_react_native21.View, {
+                        style: styles3.stepperRow,
                         children: [
                           /* @__PURE__ */ jsx(Button, {
                             size: "sm",
                             variant: "secondary",
-                            text: "Paste Link",
-                            icon: findAssetId("ClipboardListIcon"),
-                            grow: true,
-                            onPress: () => clipboard.getString().then((s) => {
-                              if (s)
-                                updateWallpaper({
-                                  url: s.trim()
-                                });
+                            text: "\u2212",
+                            onPress: () => updateWallpaper({
+                              blur: Math.max(0, blurVal - 2)
                             })
+                          }),
+                          /* @__PURE__ */ jsx(Text, {
+                            variant: "text-md/semibold",
+                            style: styles3.stepperNum,
+                            children: blurVal
                           }),
                           /* @__PURE__ */ jsx(Button, {
                             size: "sm",
-                            variant: "tertiary",
-                            text: "Clear",
-                            icon: findAssetId("TrashIcon"),
+                            variant: "secondary",
+                            text: "+",
                             onPress: () => updateWallpaper({
-                              url: ""
+                              blur: Math.min(20, blurVal + 2)
                             })
                           })
                         ]
                       })
-                    ]
-                  })
-                }),
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Wallpaper Blur",
-                  subLabel: `Softness: ${blurVal} (higher = dreamier frosted glass)`,
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("ImageIcon")
-                  }),
-                  trailing: /* @__PURE__ */ jsxs(import_react_native20.View, {
-                    style: styles3.stepperRow,
-                    children: [
-                      /* @__PURE__ */ jsx(Button, {
-                        size: "sm",
-                        variant: "secondary",
-                        text: "\u2212",
-                        onPress: () => updateWallpaper({
-                          blur: Math.max(0, blurVal - 2)
-                        })
+                    }),
+                    /* @__PURE__ */ jsx(TableRow, {
+                      label: "Wallpaper Visibility",
+                      subLabel: `Brightness through glass: ${opacityPct}%`,
+                      icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                        source: findAssetId("ThemeDarkIcon")
                       }),
-                      /* @__PURE__ */ jsx(Text, {
-                        variant: "text-md/semibold",
-                        style: styles3.stepperNum,
-                        children: blurVal
-                      }),
-                      /* @__PURE__ */ jsx(Button, {
-                        size: "sm",
-                        variant: "secondary",
-                        text: "+",
-                        onPress: () => updateWallpaper({
-                          blur: Math.min(20, blurVal + 2)
-                        })
-                      })
-                    ]
-                  })
-                }),
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Wallpaper Visibility",
-                  subLabel: `Brightness through glass: ${opacityPct}%`,
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("ThemeDarkIcon")
-                  }),
-                  trailing: /* @__PURE__ */ jsxs(import_react_native20.View, {
-                    style: styles3.stepperRow,
-                    children: [
-                      /* @__PURE__ */ jsx(Button, {
-                        size: "sm",
-                        variant: "secondary",
-                        text: "\u2212",
-                        onPress: () => updateWallpaper({
-                          opacity: Math.max(0.1, Math.round(opacityPct - 10) / 100)
-                        })
-                      }),
-                      /* @__PURE__ */ jsxs(Text, {
-                        variant: "text-md/semibold",
-                        style: styles3.stepperNum,
+                      trailing: /* @__PURE__ */ jsxs(import_react_native21.View, {
+                        style: styles3.stepperRow,
                         children: [
-                          opacityPct,
-                          "%"
+                          /* @__PURE__ */ jsx(Button, {
+                            size: "sm",
+                            variant: "secondary",
+                            text: "\u2212",
+                            onPress: () => updateWallpaper({
+                              opacity: Math.max(0.1, Math.round(opacityPct - 10) / 100)
+                            })
+                          }),
+                          /* @__PURE__ */ jsxs(Text, {
+                            variant: "text-md/semibold",
+                            style: styles3.stepperNum,
+                            children: [
+                              opacityPct,
+                              "%"
+                            ]
+                          }),
+                          /* @__PURE__ */ jsx(Button, {
+                            size: "sm",
+                            variant: "secondary",
+                            text: "+",
+                            onPress: () => updateWallpaper({
+                              opacity: Math.min(0.9, Math.round(opacityPct + 10) / 100)
+                            })
+                          })
                         ]
-                      }),
-                      /* @__PURE__ */ jsx(Button, {
-                        size: "sm",
-                        variant: "secondary",
-                        text: "+",
-                        onPress: () => updateWallpaper({
-                          opacity: Math.min(0.9, Math.round(opacityPct + 10) / 100)
-                        })
                       })
-                    ]
-                  })
+                    })
+                  ]
                 })
-              ]
-            }),
-            /* @__PURE__ */ jsxs(TableRowGroup, {
-              title: "Your Saved Looks & Friend Share",
-              children: [
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Share Current Look",
-                  subLabel: "Copies a short code you can paste in DM to your friend",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("CopyIcon")
-                  }),
-                  onPress: () => handleShareLook(draft)
-                }),
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Import a Friend's Look",
-                  subLabel: "Paste a Look share code to wear and save it instantly",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("DownloadIcon")
-                  }),
-                  onPress: () => openAlert("ThemeStudioImportLook", /* @__PURE__ */ jsx(ImportLookModal, {
-                    onImport: handleImportLook
-                  }))
-                }),
-                savedLooks.length === 0 ? /* @__PURE__ */ jsx(TableRow, {
-                  label: "No saved looks yet",
-                  subLabel: "Tap 'Save Look' above to build your personal collection"
-                }) : savedLooks.map((item) => /* @__PURE__ */ jsx(TableRow, {
-                  label: item.name,
-                  subLabel: activeLookId === item.id ? "Currently wearing \u2014 tap to re-apply" : "Tap to wear & edit",
-                  onPress: () => applyLookAndNotify(item, item.id, false),
-                  trailing: /* @__PURE__ */ jsxs(import_react_native20.View, {
-                    style: {
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6
-                    },
+              }),
+              activeTab === "looks" && /* @__PURE__ */ jsxs(Stack, {
+                spacing: 18,
+                children: [
+                  /* @__PURE__ */ jsxs(TableRowGroup, {
+                    title: "Signature Looks",
                     children: [
-                      /* @__PURE__ */ jsx(PaletteDots, {
-                        colors: item.colors
+                      SIGNATURE_PRESETS.map((preset) => /* @__PURE__ */ jsx(TableRow, {
+                        label: preset.look.name,
+                        subLabel: preset.subtitle,
+                        trailing: /* @__PURE__ */ jsxs(import_react_native21.View, {
+                          style: {
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8
+                          },
+                          children: [
+                            /* @__PURE__ */ jsx(PaletteDots, {
+                              colors: preset.look.colors
+                            }),
+                            activeLookId === preset.id && /* @__PURE__ */ jsx(TableRow.TrailingText, {
+                              text: "On"
+                            })
+                          ]
+                        }),
+                        onPress: () => applyLookAndNotify(preset.look, preset.id, false)
+                      }, preset.id)),
+                      /* @__PURE__ */ jsx(TableRow, {
+                        label: "Remix Current Theme",
+                        subLabel: "Pull colors from any active community theme into Colors",
+                        icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                          source: findAssetId("PencilIcon")
+                        }),
+                        onPress: handleRemixCurrent
+                      })
+                    ]
+                  }),
+                  /* @__PURE__ */ jsxs(TableRowGroup, {
+                    title: "Your Saved Looks & Friend Share",
+                    children: [
+                      /* @__PURE__ */ jsx(TableRow, {
+                        label: "Share Current Look",
+                        subLabel: "Copies a short code you can paste in DM to your friend",
+                        icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                          source: findAssetId("CopyIcon")
+                        }),
+                        onPress: () => handleShareLook(draft)
                       }),
-                      /* @__PURE__ */ jsx(IconButton, {
-                        size: "sm",
-                        variant: "secondary",
-                        icon: findAssetId("CopyIcon"),
-                        onPress: () => handleShareLook(item)
+                      /* @__PURE__ */ jsx(TableRow, {
+                        label: "Import a Friend's Look",
+                        subLabel: "Paste a Look share code to wear and save it instantly",
+                        icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                          source: findAssetId("DownloadIcon")
+                        }),
+                        onPress: () => openAlert("ThemeStudioImportLook", /* @__PURE__ */ jsx(ImportLookModal, {
+                          onImport: handleImportLook
+                        }))
                       }),
-                      /* @__PURE__ */ jsx(IconButton, {
-                        size: "sm",
-                        variant: "secondary",
-                        icon: findAssetId("TrashIcon"),
-                        onPress: () => handleDeleteLook(item)
+                      savedLooks.length === 0 ? /* @__PURE__ */ jsx(TableRow, {
+                        label: "No saved looks yet",
+                        subLabel: "Tap 'Save Look' above to build your personal collection"
+                      }) : savedLooks.map((item) => /* @__PURE__ */ jsx(TableRow, {
+                        label: item.name,
+                        subLabel: activeLookId === item.id ? "Currently wearing \u2014 tap to re-apply" : "Tap to wear & edit",
+                        onPress: () => applyLookAndNotify(item, item.id, false),
+                        trailing: /* @__PURE__ */ jsxs(import_react_native21.View, {
+                          style: {
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6
+                          },
+                          children: [
+                            /* @__PURE__ */ jsx(PaletteDots, {
+                              colors: item.colors
+                            }),
+                            /* @__PURE__ */ jsx(IconButton, {
+                              size: "sm",
+                              variant: "secondary",
+                              icon: findAssetId("CopyIcon"),
+                              onPress: () => handleShareLook(item)
+                            }),
+                            /* @__PURE__ */ jsx(IconButton, {
+                              size: "sm",
+                              variant: "secondary",
+                              icon: findAssetId("TrashIcon"),
+                              onPress: () => handleDeleteLook(item)
+                            })
+                          ]
+                        })
+                      }, item.id)),
+                      /* @__PURE__ */ jsx(TableRow, {
+                        label: "Clear Active Theme",
+                        subLabel: "Turn off custom colors whenever you want",
+                        icon: /* @__PURE__ */ jsx(TableRow.Icon, {
+                          source: findAssetId("TrashIcon")
+                        }),
+                        onPress: handleClearTheme
                       })
                     ]
                   })
-                }, item.id)),
-                /* @__PURE__ */ jsx(TableRow, {
-                  label: "Clear Active Theme",
-                  subLabel: "Turn off custom colors whenever you want",
-                  icon: /* @__PURE__ */ jsx(TableRow.Icon, {
-                    source: findAssetId("TrashIcon")
-                  }),
-                  onPress: handleClearTheme
-                })
-              ]
-            })
-          ]
-        })
+                ]
+              })
+            ]
+          })
+        ]
       })
     });
   }
-  var import_react5, import_react_native20, COLOR_SLOTS, styles3;
+  var import_react5, import_react_native21, COLOR_SLOTS, styles3;
   var init_ThemeStudio = __esm({
     "src/core/ui/settings/pages/ThemeStudio/index.tsx"() {
       "use strict";
@@ -9448,6 +9923,7 @@
       init_jsxRuntime();
       init_storage4();
       init_themeEngine();
+      init_wallpaperPicker();
       init_assets();
       init_modules();
       init_alerts();
@@ -9457,7 +9933,7 @@
       init_components();
       init_components2();
       import_react5 = __toESM(require_react());
-      import_react_native20 = __toESM(require_react_native());
+      import_react_native21 = __toESM(require_react_native());
       init_ColorPickerSheet();
       init_MiniPreviewCard();
       COLOR_SLOTS = [
@@ -9502,7 +9978,56 @@
           subLabel: "Glow color when someone tags you"
         }
       ];
-      styles3 = import_react_native20.StyleSheet.create({
+      styles3 = import_react_native21.StyleSheet.create({
+        root: {
+          flex: 1
+        },
+        pinnedDock: {
+          paddingHorizontal: 12,
+          paddingTop: 10,
+          paddingBottom: 10,
+          gap: 8,
+          borderBottomWidth: import_react_native21.StyleSheet.hairlineWidth,
+          borderBottomColor: "#FFFFFF1F"
+        },
+        collapsedPreviewBar: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 12,
+          backgroundColor: "#FFFFFF10"
+        },
+        actionRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8
+        },
+        tabRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6
+        },
+        scrollContent: {
+          paddingHorizontal: 12,
+          paddingTop: 12,
+          paddingBottom: 48
+        },
+        colorRowTrailing: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10
+        },
+        galleryActiveBar: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 10,
+          paddingVertical: 8,
+          borderRadius: 10,
+          backgroundColor: "#FFFFFF12"
+        },
         stepperRow: {
           flexDirection: "row",
           alignItems: "center",
@@ -9851,7 +10376,7 @@
       showToast("Full Vault Backup copied! Save it somewhere safe", findAssetId("CopyIcon"));
     };
     return /* @__PURE__ */ jsx(ErrorBoundary, {
-      children: /* @__PURE__ */ jsx(import_react_native21.ScrollView, {
+      children: /* @__PURE__ */ jsx(import_react_native22.ScrollView, {
         style: {
           flex: 1
         },
@@ -9969,7 +10494,7 @@
       })
     });
   }
-  var import_react6, import_react_native21;
+  var import_react6, import_react_native22;
   var init_UltimateComfort = __esm({
     "src/core/ui/settings/pages/UltimateComfort/index.tsx"() {
       "use strict";
@@ -9990,7 +10515,7 @@
       init_components();
       init_components2();
       import_react6 = __toESM(require_react());
-      import_react_native21 = __toESM(require_react_native());
+      import_react_native22 = __toESM(require_react_native());
     }
   });
 
@@ -10857,7 +11382,7 @@
             state: error ? "error" : void 0,
             errorMessage: error || void 0
           }),
-          /* @__PURE__ */ jsx(import_react_native22.ScrollView, {
+          /* @__PURE__ */ jsx(import_react_native23.ScrollView, {
             horizontal: true,
             showsHorizontalScrollIndicator: false,
             style: {
@@ -10941,7 +11466,7 @@
       }
     }, []);
     if (results.length === 0 && !search) {
-      return /* @__PURE__ */ jsxs(import_react_native22.View, {
+      return /* @__PURE__ */ jsxs(import_react_native23.View, {
         style: {
           gap: 32,
           flexGrow: 1,
@@ -10949,13 +11474,13 @@
           alignItems: "center"
         },
         children: [
-          /* @__PURE__ */ jsxs(import_react_native22.View, {
+          /* @__PURE__ */ jsxs(import_react_native23.View, {
             style: {
               gap: 8,
               alignItems: "center"
             },
             children: [
-              /* @__PURE__ */ jsx(import_react_native22.Image, {
+              /* @__PURE__ */ jsx(import_react_native23.Image, {
                 source: findAssetId("empty_quick_switcher")
               }),
               /* @__PURE__ */ jsx(Text, {
@@ -10974,12 +11499,12 @@
         ]
       });
     }
-    var headerElement = /* @__PURE__ */ jsxs(import_react_native22.View, {
+    var headerElement = /* @__PURE__ */ jsxs(import_react_native23.View, {
       style: {
         paddingBottom: 8
       },
       children: [
-        settings.safeMode?.enabled && /* @__PURE__ */ jsxs(import_react_native22.View, {
+        settings.safeMode?.enabled && /* @__PURE__ */ jsxs(import_react_native23.View, {
           style: {
             marginBottom: 10
           },
@@ -10991,7 +11516,7 @@
             props.safeModeHint?.footer
           ]
         }),
-        /* @__PURE__ */ jsxs(import_react_native22.View, {
+        /* @__PURE__ */ jsxs(import_react_native23.View, {
           style: {
             flexDirection: "row",
             gap: 8
@@ -11032,14 +11557,14 @@
           extraData: search,
           estimatedItemSize: 136,
           ListHeaderComponent: headerElement,
-          ListEmptyComponent: () => /* @__PURE__ */ jsxs(import_react_native22.View, {
+          ListEmptyComponent: () => /* @__PURE__ */ jsxs(import_react_native23.View, {
             style: {
               gap: 12,
               padding: 12,
               alignItems: "center"
             },
             children: [
-              /* @__PURE__ */ jsx(import_react_native22.Image, {
+              /* @__PURE__ */ jsx(import_react_native23.Image, {
                 source: findAssetId("devices_not_found")
               }),
               /* @__PURE__ */ jsx(Text, {
@@ -11054,7 +11579,7 @@
             paddingHorizontal: 12,
             paddingBottom: 90
           },
-          ItemSeparatorComponent: () => /* @__PURE__ */ jsx(import_react_native22.View, {
+          ItemSeparatorComponent: () => /* @__PURE__ */ jsx(import_react_native23.View, {
             style: {
               height: 8
             }
@@ -11073,7 +11598,7 @@
       ]
     });
   }
-  var import_fuzzysort, import_react7, import_react_native22, showSimpleActionSheet, hideActionSheet;
+  var import_fuzzysort, import_react7, import_react_native23, showSimpleActionSheet, hideActionSheet;
   var init_AddonPage = __esm({
     "src/core/ui/components/AddonPage.tsx"() {
       "use strict";
@@ -11093,7 +11618,7 @@
       init_dist();
       import_fuzzysort = __toESM(require_fuzzysort());
       import_react7 = __toESM(require_react());
-      import_react_native22 = __toESM(require_react_native());
+      import_react_native23 = __toESM(require_react_native());
       ({ showSimpleActionSheet, hideActionSheet } = lazyDestructure(() => findByProps("showSimpleActionSheet")));
     }
   });
@@ -11523,7 +12048,7 @@
       showToast(e.message, findAssetId("Small"));
     });
   }
-  var import_react_native23, showSimpleActionSheet2, handleClick, getChannelId, getChannel, url_default;
+  var import_react_native24, showSimpleActionSheet2, handleClick, getChannelId, getChannel, url_default;
   var init_url = __esm({
     "src/core/plugins/quickinstall/url.tsx"() {
       "use strict";
@@ -11544,7 +12069,7 @@
       init_finders();
       init_wrappers();
       init_toasts();
-      import_react_native23 = __toESM(require_react_native());
+      import_react_native24 = __toESM(require_react_native());
       showSimpleActionSheet2 = findExports(byMutableProp("showSimpleActionSheet"));
       handleClick = findByPropsLazy("handleClick");
       ({ getChannelId } = lazyDestructure(() => channels));
@@ -11580,7 +12105,7 @@
               confirmText: Strings.INSTALL,
               cancelText: Strings.CANCEL,
               secondaryConfirmText: Strings.OPEN_IN_BROWSER,
-              onConfirmSecondary: () => import_react_native23.Linking.openURL(url2)
+              onConfirmSecondary: () => import_react_native24.Linking.openURL(url2)
             });
           }).call(this);
         }));
@@ -13035,14 +13560,14 @@
       variant: "heading-lg/semibold",
       children: highlightedNode.length ? highlightedNode : plugin.name
     });
-    return /* @__PURE__ */ jsxs(import_react_native24.View, {
+    return /* @__PURE__ */ jsxs(import_react_native25.View, {
       style: {
         flexDirection: "row",
         alignItems: "center",
         gap: 6
       },
       children: [
-        icon && /* @__PURE__ */ jsx(import_react_native24.Image, {
+        icon && /* @__PURE__ */ jsx(import_react_native25.Image, {
           style: styles4.smallIcon,
           source: icon
         }),
@@ -13063,7 +13588,7 @@
     }, i));
     var badges = plugin.getBadges();
     var authorText = highlightedNode.length > 0 ? highlightedNode : plugin.authors.map((a) => a.name).join(", ");
-    return /* @__PURE__ */ jsxs(import_react_native24.View, {
+    return /* @__PURE__ */ jsxs(import_react_native25.View, {
       style: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -13079,9 +13604,9 @@
             authorText
           ]
         }),
-        badges.length > 0 && /* @__PURE__ */ jsx(import_react_native24.View, {
+        badges.length > 0 && /* @__PURE__ */ jsx(import_react_native25.View, {
           style: styles4.badgesContainer,
-          children: badges.map((b3, i) => /* @__PURE__ */ jsx(import_react_native24.Image, {
+          children: badges.map((b3, i) => /* @__PURE__ */ jsx(import_react_native25.Image, {
             source: b3.source,
             style: styles4.badgeIcon
           }, i))
@@ -13119,13 +13644,13 @@
         children: /* @__PURE__ */ jsxs(Stack, {
           spacing: 16,
           children: [
-            /* @__PURE__ */ jsxs(import_react_native24.View, {
+            /* @__PURE__ */ jsxs(import_react_native25.View, {
               style: {
                 flexDirection: "row",
                 justifyContent: "space-between"
               },
               children: [
-                /* @__PURE__ */ jsxs(import_react_native24.View, {
+                /* @__PURE__ */ jsxs(import_react_native25.View, {
                   style: {
                     flexShrink: 1
                   },
@@ -13134,13 +13659,13 @@
                     /* @__PURE__ */ jsx(Authors, {})
                   ]
                 }),
-                /* @__PURE__ */ jsx(import_react_native24.View, {
+                /* @__PURE__ */ jsx(import_react_native25.View, {
                   children: /* @__PURE__ */ jsxs(Stack, {
                     spacing: 12,
                     direction: "horizontal",
                     children: [
                       /* @__PURE__ */ jsx(Actions, {}),
-                      /* @__PURE__ */ jsx(import_react_native24.View, {
+                      /* @__PURE__ */ jsx(import_react_native25.View, {
                         style: core ? {
                           opacity: 0.5
                         } : void 0,
@@ -13166,7 +13691,7 @@
       })
     });
   }
-  var import_chroma_js4, import_react8, import_react_native24, CardContext, useCardContext, Actions;
+  var import_chroma_js4, import_react8, import_react_native25, CardContext, useCardContext, Actions;
   var init_PluginCard = __esm({
     "src/core/ui/settings/pages/Plugins/components/PluginCard.tsx"() {
       "use strict";
@@ -13180,14 +13705,14 @@
       init_sheets();
       import_chroma_js4 = __toESM(require_chroma_js());
       import_react8 = __toESM(require_react());
-      import_react_native24 = __toESM(require_react_native());
+      import_react_native25 = __toESM(require_react_native());
       init_plugins4();
       CardContext = /* @__PURE__ */ (0, import_react8.createContext)(null);
       useCardContext = () => (0, import_react8.useContext)(CardContext);
       Actions = () => {
         var { plugin } = useCardContext();
         var navigation2 = NavigationNative.useNavigation();
-        return /* @__PURE__ */ jsxs(import_react_native24.View, {
+        return /* @__PURE__ */ jsxs(import_react_native25.View, {
           style: {
             flexDirection: "row",
             gap: 6
@@ -13255,23 +13780,23 @@
         _loop2(author);
       authorTextNode.pop();
     }
-    return /* @__PURE__ */ jsxs(import_react_native25.View, {
+    return /* @__PURE__ */ jsxs(import_react_native26.View, {
       style: {
         gap: 4
       },
       children: [
-        /* @__PURE__ */ jsx(import_react_native25.View, {
+        /* @__PURE__ */ jsx(import_react_native26.View, {
           children: /* @__PURE__ */ jsx(Text, {
             variant: "heading-xl/semibold",
             children: plugin.name
           })
         }),
-        /* @__PURE__ */ jsx(import_react_native25.View, {
+        /* @__PURE__ */ jsx(import_react_native26.View, {
           style: {
             flexDirection: "row",
             flexShrink: 1
           },
-          children: authors?.length && /* @__PURE__ */ jsxs(import_react_native25.View, {
+          children: authors?.length && /* @__PURE__ */ jsxs(import_react_native26.View, {
             style: {
               flexDirection: "row",
               gap: 8,
@@ -13301,7 +13826,7 @@
       ]
     });
   }
-  var import_react_native25, showUserProfileActionSheet, maybeFetchUser;
+  var import_react_native26, showUserProfileActionSheet, maybeFetchUser;
   var init_TitleComponent = __esm({
     "src/core/ui/settings/pages/Plugins/sheets/TitleComponent.tsx"() {
       "use strict";
@@ -13313,7 +13838,7 @@
       init_common();
       init_components();
       init_stores();
-      import_react_native25 = __toESM(require_react_native());
+      import_react_native26 = __toESM(require_react_native());
       showUserProfileActionSheet = findByNameLazy("showUserProfileActionSheet");
       ({ getUser: maybeFetchUser } = lazyDestructure(() => findByProps("getUser", "fetchProfile")));
     }
@@ -13432,13 +13957,13 @@
       });
     };
     return /* @__PURE__ */ jsx(ActionSheet, {
-      children: /* @__PURE__ */ jsxs(import_react_native26.ScrollView, {
+      children: /* @__PURE__ */ jsxs(import_react_native27.ScrollView, {
         contentContainerStyle: {
           gap: 12,
           marginBottom: 12
         },
         children: [
-          /* @__PURE__ */ jsx(import_react_native26.View, {
+          /* @__PURE__ */ jsx(import_react_native27.View, {
             style: {
               flexDirection: "row",
               alignItems: "center",
@@ -13451,7 +13976,7 @@
               plugin
             })
           }),
-          /* @__PURE__ */ jsxs(import_react_native26.View, {
+          /* @__PURE__ */ jsxs(import_react_native27.View, {
             style: {
               flexDirection: "row",
               justifyContent: "center",
@@ -13521,7 +14046,7 @@
       })
     });
   }
-  var import_react9, import_react_native26;
+  var import_react9, import_react_native27;
   var init_PluginInfoActionSheet = __esm({
     "src/core/ui/settings/pages/Plugins/sheets/PluginInfoActionSheet.tsx"() {
       "use strict";
@@ -13539,7 +14064,7 @@
       init_storage2();
       init_assets();
       import_react9 = __toESM(require_react());
-      import_react_native26 = __toESM(require_react_native());
+      import_react_native27 = __toESM(require_react_native());
       init_TitleComponent();
     }
   });
@@ -13686,14 +14211,14 @@
         var unproxiedPlugins = Object.values(VdPluginManager.plugins).filter((p) => !p.id.startsWith(VD_PROXY_PREFIX) && !p.id.startsWith(BUNNY_PROXY_PREFIX));
         if (!unproxiedPlugins.length)
           return null;
-        return /* @__PURE__ */ jsx(import_react_native27.View, {
+        return /* @__PURE__ */ jsx(import_react_native28.View, {
           style: {
             marginVertical: 12,
             marginHorizontal: 10
           },
           children: /* @__PURE__ */ jsx(Card, {
             border: "strong",
-            children: /* @__PURE__ */ jsxs(import_react_native27.View, {
+            children: /* @__PURE__ */ jsxs(import_react_native28.View, {
               style: {
                 flex: 1,
                 justifyContent: "center",
@@ -13701,7 +14226,7 @@
                 flexDirection: "row"
               },
               children: [
-                /* @__PURE__ */ jsxs(import_react_native27.View, {
+                /* @__PURE__ */ jsxs(import_react_native28.View, {
                   style: {
                     gap: 6,
                     flexShrink: 1
@@ -13718,7 +14243,7 @@
                     })
                   ]
                 }),
-                /* @__PURE__ */ jsx(import_react_native27.View, {
+                /* @__PURE__ */ jsx(import_react_native28.View, {
                   style: {
                     marginLeft: "auto"
                   },
@@ -13738,7 +14263,7 @@
                             contentContainerStyle: {
                               padding: 8
                             },
-                            ItemSeparatorComponent: () => /* @__PURE__ */ jsx(import_react_native27.View, {
+                            ItemSeparatorComponent: () => /* @__PURE__ */ jsx(import_react_native28.View, {
                               style: {
                                 height: 8
                               }
@@ -13809,7 +14334,7 @@
       }
     });
   }
-  var import_react_native27, openAlert2, AlertModal3, AlertActions2, AlertActionButton3;
+  var import_react_native28, openAlert2, AlertModal3, AlertActions2, AlertActionButton3;
   var init_Plugins = __esm({
     "src/core/ui/settings/pages/Plugins/index.tsx"() {
       "use strict";
@@ -13832,7 +14357,7 @@
       init_metro();
       init_common();
       init_components();
-      import_react_native27 = __toESM(require_react_native());
+      import_react_native28 = __toESM(require_react_native());
       init_bunny();
       init_vendetta();
       ({ openAlert: openAlert2 } = lazyDestructure(() => findByProps("openAlert", "dismissAlert")));
@@ -13847,13 +14372,13 @@
       children: /* @__PURE__ */ jsxs(Stack, {
         spacing: 16,
         children: [
-          /* @__PURE__ */ jsxs(import_react_native28.View, {
+          /* @__PURE__ */ jsxs(import_react_native29.View, {
             style: {
               flexDirection: "row",
               alignItems: "center"
             },
             children: [
-              /* @__PURE__ */ jsxs(import_react_native28.View, {
+              /* @__PURE__ */ jsxs(import_react_native29.View, {
                 style: styles4.headerLeading,
                 children: [
                   /* @__PURE__ */ jsx(Text, {
@@ -13866,7 +14391,7 @@
                   })
                 ]
               }),
-              /* @__PURE__ */ jsxs(import_react_native28.View, {
+              /* @__PURE__ */ jsxs(import_react_native29.View, {
                 style: [
                   styles4.headerTrailing,
                   {
@@ -13874,7 +14399,7 @@
                   }
                 ],
                 children: [
-                  /* @__PURE__ */ jsxs(import_react_native28.View, {
+                  /* @__PURE__ */ jsxs(import_react_native29.View, {
                     style: styles4.actions,
                     children: [
                       props.overflowActions && /* @__PURE__ */ jsx(IconButton, {
@@ -13911,7 +14436,7 @@
                   props.toggleType && (props.toggleType === "switch" ? /* @__PURE__ */ jsx(FormSwitch, {
                     value: props.toggleValue(),
                     onValueChange: props.onToggleChange
-                  }) : /* @__PURE__ */ jsx(import_react_native28.TouchableOpacity, {
+                  }) : /* @__PURE__ */ jsx(import_react_native29.TouchableOpacity, {
                     onPress: () => {
                       props.onToggleChange?.(!props.toggleValue());
                     },
@@ -13931,7 +14456,7 @@
       })
     });
   }
-  var import_react_native28, hideActionSheet2, showSimpleActionSheet3, useStyles3;
+  var import_react_native29, hideActionSheet2, showSimpleActionSheet3, useStyles3;
   var init_AddonCard = __esm({
     "src/core/ui/components/AddonCard.tsx"() {
       "use strict";
@@ -13944,7 +14469,7 @@
       init_wrappers();
       init_color();
       init_styles();
-      import_react_native28 = __toESM(require_react_native());
+      import_react_native29 = __toESM(require_react_native());
       ({ hideActionSheet: hideActionSheet2 } = lazyDestructure(() => findByProps("openLazy", "hideActionSheet")));
       ({ showSimpleActionSheet: showSimpleActionSheet3 } = lazyDestructure(() => findByProps("showSimpleActionSheet")));
       useStyles3 = createStyles({
@@ -14015,23 +14540,23 @@
   }
   function TitleComponent2({ theme }) {
     var { authors } = theme.data;
-    return /* @__PURE__ */ jsxs(import_react_native29.View, {
+    return /* @__PURE__ */ jsxs(import_react_native30.View, {
       style: {
         gap: 4
       },
       children: [
-        /* @__PURE__ */ jsx(import_react_native29.View, {
+        /* @__PURE__ */ jsx(import_react_native30.View, {
           children: /* @__PURE__ */ jsx(Text, {
             variant: "heading-xl/semibold",
             children: theme.data.name
           })
         }),
-        /* @__PURE__ */ jsx(import_react_native29.View, {
+        /* @__PURE__ */ jsx(import_react_native30.View, {
           style: {
             flexDirection: "row",
             flexShrink: 1
           },
-          children: authors && authors.length > 0 && /* @__PURE__ */ jsx(import_react_native29.TouchableOpacity, {
+          children: authors && authors.length > 0 && /* @__PURE__ */ jsx(import_react_native30.TouchableOpacity, {
             style: {
               flexDirection: "row",
               gap: 8,
@@ -14123,13 +14648,13 @@
       }
     };
     return /* @__PURE__ */ jsx(ActionSheet, {
-      children: /* @__PURE__ */ jsxs(import_react_native29.ScrollView, {
+      children: /* @__PURE__ */ jsxs(import_react_native30.ScrollView, {
         contentContainerStyle: {
           gap: 12,
           marginBottom: 12
         },
         children: [
-          /* @__PURE__ */ jsx(import_react_native29.View, {
+          /* @__PURE__ */ jsx(import_react_native30.View, {
             style: {
               flexDirection: "row",
               alignItems: "center",
@@ -14142,7 +14667,7 @@
               theme: themeState
             })
           }),
-          /* @__PURE__ */ jsxs(import_react_native29.View, {
+          /* @__PURE__ */ jsxs(import_react_native30.View, {
             style: {
               flexDirection: "row",
               justifyContent: "center",
@@ -14193,7 +14718,7 @@
       })
     });
   }
-  var import_react10, import_react_native29;
+  var import_react10, import_react_native30;
   var init_ThemeInfoActionSheet = __esm({
     "src/core/ui/settings/pages/Themes/sheets/ThemeInfoActionSheet.tsx"() {
       "use strict";
@@ -14206,7 +14731,7 @@
       init_components();
       init_common();
       import_react10 = __toESM(require_react());
-      import_react_native29 = __toESM(require_react_native());
+      import_react_native30 = __toESM(require_react_native());
       init_toasts();
       init_alerts2();
       init_themes();
@@ -14311,7 +14836,7 @@
             /* @__PURE__ */ jsx(BottomSheetTitleHeader, {
               title: "Options"
             }),
-            /* @__PURE__ */ jsxs(import_react_native30.View, {
+            /* @__PURE__ */ jsxs(import_react_native31.View, {
               style: {
                 paddingVertical: 20,
                 gap: 12
@@ -14397,7 +14922,7 @@
       }
     });
   }
-  var import_react_native30;
+  var import_react_native31;
   var init_Themes = __esm({
     "src/core/ui/settings/pages/Themes/index.tsx"() {
       "use strict";
@@ -14415,7 +14940,7 @@
       init_settings();
       init_storage2();
       init_components();
-      import_react_native30 = __toESM(require_react_native());
+      import_react_native31 = __toESM(require_react_native());
     }
   });
 
@@ -14461,7 +14986,7 @@
     var themeFonts = currentTheme.fonts;
     var [fontName, setFontName] = (0, import_react11.useState)(guessFontName(Object.values(themeFonts)));
     var [error, setError] = (0, import_react11.useState)(void 0);
-    return /* @__PURE__ */ jsxs(import_react_native31.View, {
+    return /* @__PURE__ */ jsxs(import_react_native32.View, {
       style: {
         padding: 8,
         paddingBottom: 16,
@@ -14514,7 +15039,7 @@
     var [fontLink, setFontLink] = (0, import_react11.useState)("");
     var [saving, setSaving] = (0, import_react11.useState)(false);
     var [error, setError] = (0, import_react11.useState)(void 0);
-    return /* @__PURE__ */ jsxs(import_react_native31.View, {
+    return /* @__PURE__ */ jsxs(import_react_native32.View, {
       style: {
         padding: 8,
         paddingBottom: 16,
@@ -14557,7 +15082,7 @@
   function EntryEditorActionSheet(props) {
     var [familyName, setFamilyName] = (0, import_react11.useState)(props.name);
     var [fontUrl, setFontUrl] = (0, import_react11.useState)(props.fontEntries[props.name]);
-    return /* @__PURE__ */ jsxs(import_react_native31.View, {
+    return /* @__PURE__ */ jsxs(import_react_native32.View, {
       style: {
         padding: 8,
         paddingBottom: 16,
@@ -14615,14 +15140,14 @@
     var urlRef = (0, import_react11.useRef)();
     var [nameSet, setNameSet] = (0, import_react11.useState)(false);
     var [error, setError] = (0, import_react11.useState)();
-    return /* @__PURE__ */ jsxs(import_react_native31.View, {
+    return /* @__PURE__ */ jsxs(import_react_native32.View, {
       style: {
         flexDirection: "row",
         gap: 8,
         justifyContent: "flex-start"
       },
       children: [
-        /* @__PURE__ */ jsx(import_react_native31.View, {
+        /* @__PURE__ */ jsx(import_react_native32.View, {
           style: {
             flex: 1
           },
@@ -14690,7 +15215,7 @@
     var fontEntries = useProxy(memoEntry);
     var navigation2 = NavigationNative.useNavigation();
     var [, forceUpdate] = React.useReducer(() => ({}), 0);
-    return /* @__PURE__ */ jsx(import_react_native31.ScrollView, {
+    return /* @__PURE__ */ jsx(import_react_native32.ScrollView, {
       style: {
         flex: 1
       },
@@ -14821,7 +15346,7 @@
             color: "text-feedback-critical",
             children: "Some font entries cannot be imported. Please modify the entries and try again."
           }),
-          /* @__PURE__ */ jsx(import_react_native31.View, {
+          /* @__PURE__ */ jsx(import_react_native32.View, {
             style: {
               flexDirection: "row",
               justifyContent: "flex-end",
@@ -14864,7 +15389,7 @@
       })
     });
   }
-  var import_react11, import_react_native31, actionSheet2, openAlert3, AlertModal4, AlertActionButton4;
+  var import_react11, import_react_native32, actionSheet2, openAlert3, AlertModal4, AlertActionButton4;
   var init_FontEditor = __esm({
     "src/core/ui/settings/pages/Fonts/FontEditor.tsx"() {
       "use strict";
@@ -14884,7 +15409,7 @@
       init_wrappers();
       init_components2();
       import_react11 = __toESM(require_react());
-      import_react_native31 = __toESM(require_react_native());
+      import_react_native32 = __toESM(require_react_native());
       actionSheet2 = findByPropsLazy("hideActionSheet");
       ({ openAlert: openAlert3 } = lazyDestructure(() => findByProps("openAlert", "dismissAlert")));
       ({ AlertModal: AlertModal4, AlertActionButton: AlertActionButton4 } = lazyDestructure(() => findByProps("AlertModal", "AlertActions")));
@@ -14899,19 +15424,19 @@
     return /* @__PURE__ */ jsx(Card, {
       children: /* @__PURE__ */ jsx(Stack, {
         spacing: 16,
-        children: /* @__PURE__ */ jsxs(import_react_native32.View, {
+        children: /* @__PURE__ */ jsxs(import_react_native33.View, {
           style: {
             flexDirection: "row",
             alignItems: "center"
           },
           children: [
-            /* @__PURE__ */ jsx(import_react_native32.View, {
+            /* @__PURE__ */ jsx(import_react_native33.View, {
               children: /* @__PURE__ */ jsx(Text, {
                 variant: "heading-lg/semibold",
                 children: font.name
               })
             }),
-            /* @__PURE__ */ jsx(import_react_native32.View, {
+            /* @__PURE__ */ jsx(import_react_native33.View, {
               style: {
                 marginLeft: "auto"
               },
@@ -14957,7 +15482,7 @@
       })
     });
   }
-  var import_react_native32, useToken2;
+  var import_react_native33, useToken2;
   var init_FontCard = __esm({
     "src/core/ui/settings/pages/Fonts/FontCard.tsx"() {
       "use strict";
@@ -14975,7 +15500,7 @@
       init_metro();
       init_common();
       init_components();
-      import_react_native32 = __toESM(require_react_native());
+      import_react_native33 = __toESM(require_react_native());
       init_FontEditor();
       ({ useToken: useToken2 } = lazyDestructure(() => findByProps("useToken")));
     }
@@ -15222,14 +15747,14 @@
       children: /* @__PURE__ */ jsxs(Stack, {
         spacing: 16,
         children: [
-          /* @__PURE__ */ jsxs(import_react_native33.View, {
+          /* @__PURE__ */ jsxs(import_react_native34.View, {
             style: {
               flexDirection: "row",
               justifyContent: "space-between",
               alignItems: "center"
             },
             children: [
-              /* @__PURE__ */ jsxs(import_react_native33.View, {
+              /* @__PURE__ */ jsxs(import_react_native34.View, {
                 style: {
                   flexShrink: 1
                 },
@@ -15259,7 +15784,7 @@
                   })
                 ]
               }),
-              /* @__PURE__ */ jsx(import_react_native33.View, {
+              /* @__PURE__ */ jsx(import_react_native34.View, {
                 children: /* @__PURE__ */ jsx(TrailingButtons, {
                   addon,
                   isPluginMode,
@@ -15419,7 +15944,7 @@
       sort
     ]);
     if (error) {
-      return /* @__PURE__ */ jsx(import_react_native33.View, {
+      return /* @__PURE__ */ jsx(import_react_native34.View, {
         style: {
           flex: 1,
           paddingHorizontal: 8,
@@ -15456,24 +15981,24 @@
         })
       });
     }
-    return /* @__PURE__ */ jsxs(import_react_native33.View, {
+    return /* @__PURE__ */ jsxs(import_react_native34.View, {
       style: {
         flex: 1
       },
       children: [
-        /* @__PURE__ */ jsx(import_react_native33.View, {
+        /* @__PURE__ */ jsx(import_react_native34.View, {
           style: {
             paddingHorizontal: 10
           },
           children: /* @__PURE__ */ jsxs(Stack, {
             spacing: 12,
             children: [
-              /* @__PURE__ */ jsx(import_react_native33.View, {
+              /* @__PURE__ */ jsx(import_react_native34.View, {
                 style: {
                   flexDirection: "row",
                   paddingTop: 10
                 },
-                children: /* @__PURE__ */ jsxs(import_react_native33.View, {
+                children: /* @__PURE__ */ jsxs(import_react_native34.View, {
                   style: {
                     flex: 1,
                     flexDirection: "row",
@@ -15489,7 +16014,7 @@
                         flex: 1
                       }
                     }),
-                    /* @__PURE__ */ jsx(import_react_native33.View, {
+                    /* @__PURE__ */ jsx(import_react_native34.View, {
                       style: {
                         width: 8
                       }
@@ -15506,7 +16031,7 @@
                   ]
                 })
               }),
-              /* @__PURE__ */ jsxs(import_react_native33.View, {
+              /* @__PURE__ */ jsxs(import_react_native34.View, {
                 style: {
                   flexDirection: "row",
                   alignItems: "center",
@@ -15522,7 +16047,7 @@
                       flex: 1
                     }
                   }),
-                  /* @__PURE__ */ jsx(import_react_native33.View, {
+                  /* @__PURE__ */ jsx(import_react_native34.View, {
                     style: {
                       flexDirection: "row",
                       alignItems: "center",
@@ -15562,21 +16087,21 @@
             paddingBottom: 90,
             paddingHorizontal: 5
           },
-          ListHeaderComponent: mode === "plugins" ? /* @__PURE__ */ jsx(import_react_native33.View, {
+          ListHeaderComponent: mode === "plugins" ? /* @__PURE__ */ jsx(import_react_native34.View, {
             style: {
               paddingVertical: 6,
               paddingHorizontal: 8
             },
             children: /* @__PURE__ */ jsx(Card, {
               border: "strong",
-              children: /* @__PURE__ */ jsx(import_react_native33.View, {
+              children: /* @__PURE__ */ jsx(import_react_native34.View, {
                 style: {
                   flex: 1,
                   justifyContent: "center",
                   alignItems: "center",
                   flexDirection: "row"
                 },
-                children: /* @__PURE__ */ jsxs(import_react_native33.View, {
+                children: /* @__PURE__ */ jsxs(import_react_native34.View, {
                   style: {
                     gap: 6,
                     flexShrink: 1
@@ -15597,7 +16122,7 @@
             })
           }) : null,
           //@ts-ignore
-          renderItem: ({ item: addon }) => /* @__PURE__ */ jsx(import_react_native33.View, {
+          renderItem: ({ item: addon }) => /* @__PURE__ */ jsx(import_react_native34.View, {
             style: {
               paddingVertical: 6,
               paddingHorizontal: 8
@@ -15614,7 +16139,7 @@
       ]
     });
   }
-  var import_react_native33, showSimpleActionSheet4, hideActionSheet3, PLUGIN_URL, THEME_URL, Sort;
+  var import_react_native34, showSimpleActionSheet4, hideActionSheet3, PLUGIN_URL, THEME_URL, Sort;
   var init_PluginBrowser = __esm({
     "src/core/ui/settings/pages/PluginBrowser/index.tsx"() {
       "use strict";
@@ -15623,7 +16148,7 @@
       init_async_to_generator();
       init_jsxRuntime();
       init_common();
-      import_react_native33 = __toESM(require_react_native());
+      import_react_native34 = __toESM(require_react_native());
       init_components();
       init_assets();
       init_safeFetch();
@@ -15705,7 +16230,7 @@
       variant: displayable.has(asset.type) ? "default" : "danger",
       label: asset.name,
       subLabel: `Index: ${asset.id} Type: ${asset.type}`,
-      icon: displayable.has(asset.type) ? /* @__PURE__ */ jsx(import_react_native34.Image, {
+      icon: displayable.has(asset.type) ? /* @__PURE__ */ jsx(import_react_native35.Image, {
         source: asset.id,
         style: {
           width: 32,
@@ -15720,7 +16245,7 @@
         content: `Index: ${asset.id}
 Module ID: ${asset.moduleId}
 Type: ${asset.type}`,
-        extraContent: displayable.has(asset.type) ? /* @__PURE__ */ jsx(import_react_native34.Image, {
+        extraContent: displayable.has(asset.type) ? /* @__PURE__ */ jsx(import_react_native35.Image, {
           resizeMode: "contain",
           source: asset.id,
           style: {
@@ -15758,7 +16283,7 @@ Type: ${asset.type}`,
       }))
     });
   }
-  var import_react_native34, openAlert4, AlertModal5, AlertActionButton5, displayable, iconMap, copyToClipboard;
+  var import_react_native35, openAlert4, AlertModal5, AlertActionButton5, displayable, iconMap, copyToClipboard;
   var init_AssetDisplay = __esm({
     "src/core/ui/settings/pages/Developer/AssetDisplay.tsx"() {
       "use strict";
@@ -15771,7 +16296,7 @@ Type: ${asset.type}`,
       init_common();
       init_components();
       init_toasts();
-      import_react_native34 = __toESM(require_react_native());
+      import_react_native35 = __toESM(require_react_native());
       ({ openAlert: openAlert4 } = lazyDestructure(() => findByProps("openAlert", "dismissAlert")));
       ({ AlertModal: AlertModal5, AlertActionButton: AlertActionButton5 } = lazyDestructure(() => findByProps("AlertModal", "AlertActions")));
       displayable = /* @__PURE__ */ new Set([
@@ -15810,19 +16335,19 @@ Type: ${asset.type}`,
       showNonImages
     ]);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
-      children: /* @__PURE__ */ jsxs(import_react_native35.View, {
+      children: /* @__PURE__ */ jsxs(import_react_native36.View, {
         style: {
           flex: 1
         },
         children: [
-          /* @__PURE__ */ jsxs(import_react_native35.View, {
+          /* @__PURE__ */ jsxs(import_react_native36.View, {
             style: {
               flexDirection: "row",
               alignItems: "center",
               margin: 10
             },
             children: [
-              /* @__PURE__ */ jsx(import_react_native35.View, {
+              /* @__PURE__ */ jsx(import_react_native36.View, {
                 style: {
                   flex: 1,
                   marginRight: 10
@@ -15831,7 +16356,7 @@ Type: ${asset.type}`,
                   onChangeText: (v2) => setSearch(v2)
                 })
               }),
-              /* @__PURE__ */ jsx(import_react_native35.TouchableOpacity, {
+              /* @__PURE__ */ jsx(import_react_native36.TouchableOpacity, {
                 style: {
                   padding: 12,
                   backgroundColor: showNonImages ? "#0f1013" : "#303139",
@@ -15842,7 +16367,7 @@ Type: ${asset.type}`,
                   minHeight: 44
                 },
                 onPress: () => setShowNonImages(!showNonImages),
-                children: /* @__PURE__ */ jsx(import_react_native35.Image, {
+                children: /* @__PURE__ */ jsx(import_react_native36.Image, {
                   style: {
                     width: 20,
                     height: 20
@@ -15852,8 +16377,8 @@ Type: ${asset.type}`,
               })
             ]
           }),
-          /* @__PURE__ */ jsx(import_react_native35.ScrollView, {
-            children: /* @__PURE__ */ jsxs(import_react_native35.View, {
+          /* @__PURE__ */ jsx(import_react_native36.ScrollView, {
+            children: /* @__PURE__ */ jsxs(import_react_native36.View, {
               style: {
                 flex: 1,
                 borderRadius: 16,
@@ -15870,7 +16395,7 @@ Type: ${asset.type}`,
                   },
                   children: "Some assets types cannot be displayed and will be marked in red."
                 }),
-                /* @__PURE__ */ jsx(import_react_native35.FlatList, {
+                /* @__PURE__ */ jsx(import_react_native36.FlatList, {
                   data: filteredData,
                   renderItem: ({ item }) => /* @__PURE__ */ jsx(AssetDisplay, {
                     asset: item,
@@ -15891,7 +16416,7 @@ Type: ${asset.type}`,
       })
     });
   }
-  var import_react13, import_react_native35, displayable2;
+  var import_react13, import_react_native36, displayable2;
   var init_AssetBrowser = __esm({
     "src/core/ui/settings/pages/Developer/AssetBrowser.tsx"() {
       "use strict";
@@ -15903,7 +16428,7 @@ Type: ${asset.type}`,
       init_components();
       init_components2();
       import_react13 = __toESM(require_react());
-      import_react_native35 = __toESM(require_react_native());
+      import_react_native36 = __toESM(require_react_native());
       displayable2 = /* @__PURE__ */ new Set([
         "png",
         "jpg",
@@ -15940,7 +16465,7 @@ Type: ${asset.type}`,
       }
     };
     return /* @__PURE__ */ jsx(ErrorBoundary, {
-      children: /* @__PURE__ */ jsx(import_react_native37.ScrollView, {
+      children: /* @__PURE__ */ jsx(import_react_native38.ScrollView, {
         style: {
           flex: 1
         },
@@ -16045,7 +16570,7 @@ Type: ${asset.type}`,
                         }
                         yield devTools.connectToDevTools({
                           host: settings.devToolsUrl.split(":")?.[0],
-                          resolveRNStyle: import_react_native37.StyleSheet.flatten
+                          resolveRNStyle: import_react_native38.StyleSheet.flatten
                         });
                       } catch (error) {
                         showToast("Invalid devTools URL!", findAssetId("Small"));
@@ -16110,7 +16635,28 @@ Type: ${asset.type}`,
                           /* @__PURE__ */ jsx(AlertActionButton6, {
                             text: Strings.RELOAD,
                             variant: "destructive",
-                            onPress: () => import_react_native36.NativeModules.BundleUpdaterManager.reload()
+                            onPress: () => _async_to_generator(function* () {
+                              try {
+                                if (import_react_native37.NativeModules?.FileReaderModule?.readAsDataURL) {
+                                  yield import_react_native37.NativeModules.FileReaderModule.readAsDataURL({
+                                    revenge: {
+                                      method: "revenge.updater.clear",
+                                      args: []
+                                    }
+                                  });
+                                }
+                              } catch (e) {
+                              }
+                              try {
+                                yield clearBundle();
+                              } catch (e) {
+                              }
+                              try {
+                                yield removeCacheFile("etag.txt");
+                              } catch (e) {
+                              }
+                              import_react_native37.NativeModules.BundleUpdaterManager.reload();
+                            })()
                           }),
                           /* @__PURE__ */ jsx(AlertActionButton6, {
                             text: Strings.CANCEL,
@@ -16213,7 +16759,7 @@ Type: ${asset.type}`,
       })
     });
   }
-  var import_react_native36, import_react_native37, import_react14, hideActionSheet4, showSimpleActionSheet5, openAlert5, AlertModal6, AlertActionButton6, RDT_EMBED_LINK, useStyles4;
+  var import_react_native37, import_react_native38, import_react14, hideActionSheet4, showSimpleActionSheet5, openAlert5, AlertModal6, AlertActionButton6, RDT_EMBED_LINK, useStyles4;
   var init_Developer = __esm({
     "src/core/ui/settings/pages/Developer/index.tsx"() {
       "use strict";
@@ -16228,6 +16774,7 @@ Type: ${asset.type}`,
       init_assets();
       init_debug();
       init_loader();
+      init_fs();
       init_settings();
       init_lazy();
       init_common();
@@ -16236,8 +16783,8 @@ Type: ${asset.type}`,
       init_color();
       init_components2();
       init_styles();
-      import_react_native36 = __toESM(require_react_native());
       import_react_native37 = __toESM(require_react_native());
+      import_react_native38 = __toESM(require_react_native());
       init_toasts();
       import_react14 = __toESM(require_react());
       ({ hideActionSheet: hideActionSheet4 } = lazyDestructure(() => findByProps("openLazy", "hideActionSheet")));
@@ -16267,7 +16814,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.4"})`
+          useTrailing: () => `(${"Ultimate v1.5"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -16364,7 +16911,7 @@ Type: ${asset.type}`,
   });
 
   // src/core/vendetta/api.tsx
-  var import_react15, import_react_native38, initVendettaObject;
+  var import_react15, import_react_native39, initVendettaObject;
   var init_api3 = __esm({
     "src/core/vendetta/api.tsx"() {
       "use strict";
@@ -16394,7 +16941,7 @@ Type: ${asset.type}`,
       init_toasts();
       init_dist();
       import_react15 = __toESM(require_react());
-      import_react_native38 = __toESM(require_react_native());
+      import_react_native39 = __toESM(require_react_native());
       init_plugins();
       initVendettaObject = () => {
         var createStackBasedFilter = (fn) => {
@@ -16425,7 +16972,7 @@ Type: ${asset.type}`,
                     ActionSheetTitleHeader: module.BottomSheetTitleHeader,
                     ActionSheetContentContainer: ({ children }) => {
                       (0, import_react15.useEffect)(() => console.warn("Discord has removed 'ActionSheetContentContainer', please move into something else. This has been temporarily replaced with View"), []);
-                      return /* @__PURE__ */ (0, import_react15.createElement)(import_react_native38.View, null, children);
+                      return /* @__PURE__ */ (0, import_react15.createElement)(import_react_native39.View, null, children);
                     }
                   };
                 }
@@ -16792,7 +17339,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${ClientInfoManager.getConstants().Build}`,
-          `Kettu: ${"Ultimate v1.4"}`,
+          `Kettu: ${"Ultimate v1.5"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
