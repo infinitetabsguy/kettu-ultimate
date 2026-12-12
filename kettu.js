@@ -10236,7 +10236,7 @@
       init_promiseAllSettled();
       init_async_to_generator();
       init_fonts();
-      ULTIMATE_VAULT_RAW_BASE = "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main";
+      ULTIMATE_VAULT_RAW_BASE = "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main";
       SIGNATURE_FONT_PACKS = [
         {
           id: "Geist",

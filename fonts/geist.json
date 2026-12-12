@@ -3,16 +3,16 @@
   "name": "Geist",
   "description": "Kettu Ultimate signature font (Geist v1.10.0)",
   "main": {
-    "ggsans-Normal": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Regular.ttf",
-    "ggsans-NormalItalic": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Italic.ttf",
-    "ggsans-Medium": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Medium.ttf",
-    "ggsans-MediumItalic": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Italic.ttf",
-    "ggsans-Semibold": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-SemiBold.ttf",
-    "ggsans-SemiboldItalic": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-BoldItalic.ttf",
-    "ggsans-Bold": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Bold.ttf",
-    "ggsans-BoldItalic": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-BoldItalic.ttf",
-    "ggsans-ExtraBold": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Bold.ttf",
-    "ggsans-ExtraBoldItalic": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-BoldItalic.ttf",
-    "ABCGintoNord-ExtraBold": "https://raw.githubusercontent.com/infinitetabsguy/kettu-ultimate/main/fonts/Geist-Bold.ttf"
+    "ggsans-Normal": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Regular.ttf",
+    "ggsans-NormalItalic": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Italic.ttf",
+    "ggsans-Medium": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Medium.ttf",
+    "ggsans-MediumItalic": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Italic.ttf",
+    "ggsans-Semibold": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-SemiBold.ttf",
+    "ggsans-SemiboldItalic": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-BoldItalic.ttf",
+    "ggsans-Bold": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Bold.ttf",
+    "ggsans-BoldItalic": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-BoldItalic.ttf",
+    "ggsans-ExtraBold": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Bold.ttf",
+    "ggsans-ExtraBoldItalic": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-BoldItalic.ttf",
+    "ABCGintoNord-ExtraBold": "https://cdn.jsdelivr.net/gh/infinitetabsguy/kettu-ultimate@main/fonts/Geist-Bold.ttf"
   }
 }
