@@ -5361,7 +5361,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.2";
+      versionHash = "Ultimate v1.3";
     }
   });
 
@@ -7257,11 +7257,11 @@
       var a = bytes[i];
       var b3 = i + 1 < bytes.length ? bytes[i + 1] : 0;
       var c2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
-      var triple2 = a << 16 | b3 << 8 | c2;
-      out += B64_CHARS[triple2 >> 18 & 63];
-      out += B64_CHARS[triple2 >> 12 & 63];
-      out += i + 1 < bytes.length ? B64_CHARS[triple2 >> 6 & 63] : "=";
-      out += i + 2 < bytes.length ? B64_CHARS[triple2 & 63] : "=";
+      var triple = a << 16 | b3 << 8 | c2;
+      out += B64_CHARS[triple >> 18 & 63];
+      out += B64_CHARS[triple >> 12 & 63];
+      out += i + 1 < bytes.length ? B64_CHARS[triple >> 6 & 63] : "=";
+      out += i + 2 < bytes.length ? B64_CHARS[triple & 63] : "=";
     }
     return out;
   }
@@ -7406,9 +7406,8 @@
   });
 
   // src/core/ultimate/themeEngine.ts
-  function triple(hex) {
+  function pair(hex) {
     return [
-      hex,
       hex,
       hex
     ];
@@ -7425,144 +7424,178 @@
     var textMuted = normalizeHex6(c2.textMuted, "#8E98B8");
     var mentionGlow = normalizeHex6(c2.mentionGlow, accent);
     var accentPressed = mixHex(accent, "#000000", 0.18);
-    var cardPressed = mixHex(surfaceBg, textPrimary, 0.08);
-    var borderSubtle = hexWithAlpha(textPrimary, isLight ? 0.12 : 0.09);
-    var borderStrong = hexWithAlpha(textPrimary, isLight ? 0.22 : 0.16);
+    var cardPressed = mixHex(surfaceBg, textPrimary, 0.09);
+    var activePillBg = mixHex(elevatedBg, accent, 0.16);
+    var highestBg = mixHex(elevatedBg, textPrimary, 0.06);
+    var borderSubtle = hexWithAlpha(textPrimary, isLight ? 0.12 : 0.1);
+    var borderStrong = hexWithAlpha(textPrimary, isLight ? 0.22 : 0.18);
     var modFaint = hexWithAlpha(textPrimary, 0.05);
     var modSubtle = hexWithAlpha(textPrimary, 0.09);
     var modStrong = hexWithAlpha(textPrimary, 0.15);
     var mentionBg = hexWithAlpha(mentionGlow, 0.16);
     var mentionHoverBg = hexWithAlpha(mentionGlow, 0.24);
     var mentionFg = isLight ? mixHex(mentionGlow, "#000000", 0.2) : mixHex(mentionGlow, "#FFFFFF", 0.25);
-    var sunkenBg = mixHex(chatBg, "#000000", isLight ? 0.05 : 0.3);
+    var sunkenBg = mixHex(chatBg, "#000000", isLight ? 0.05 : 0.35);
     var semanticColors2 = {
-      // Primary Chat Canvas
-      BACKGROUND_PRIMARY: triple(chatBg),
-      BG_BASE_PRIMARY: triple(chatBg),
-      CHAT_BACKGROUND: triple(chatBg),
-      HOME_BACKGROUND: triple(chatBg),
-      BACKGROUND_MOBILE_PRIMARY: triple(chatBg),
-      REDESIGN_ONLY_BACKGROUND_DEFAULT: triple(chatBg),
-      // Sidebars, Cards, Embeds
-      BACKGROUND_SECONDARY: triple(surfaceBg),
-      BACKGROUND_SECONDARY_ALT: triple(surfaceBg),
-      BG_BASE_SECONDARY: triple(surfaceBg),
-      BACKGROUND_MOBILE_SECONDARY: triple(surfaceBg),
-      CARD_PRIMARY_BG: triple(surfaceBg),
-      CARD_SECONDARY_BG: triple(elevatedBg),
-      CARD_PRIMARY_PRESSED_BG: triple(cardPressed),
-      CARD_SECONDARY_PRESSED_BG: triple(cardPressed),
-      EMBED_BACKGROUND: triple(surfaceBg),
-      EMBED_BACKGROUND_ALTERNATE: triple(elevatedBg),
-      PANEL_BG: triple(surfaceBg),
-      REDESIGN_ONLY_BACKGROUND_SUNKEN: triple(sunkenBg),
-      REDESIGN_ACTIVITY_CARD_BACKGROUND: triple(surfaceBg),
-      REDESIGN_ACTIVITY_CARD_BACKGROUND_PRESSED: triple(cardPressed),
-      ACTIVITY_CARD_BACKGROUND: triple(surfaceBg),
-      // Elevated Bars, Floating Menus, Modals & Sheets
-      BACKGROUND_TERTIARY: triple(elevatedBg),
-      BG_BASE_TERTIARY: triple(elevatedBg),
-      BACKGROUND_FLOATING: triple(elevatedBg),
-      BACKGROUND_NESTED_FLOATING: triple(elevatedBg),
-      BG_SURFACE_OVERLAY: triple(elevatedBg),
-      BG_SURFACE_OVERLAY_TMP: triple(elevatedBg),
-      BG_SURFACE_RAISED: triple(elevatedBg),
-      BG_BACKDROP: triple(hexWithAlpha(chatBg, 0.72)),
-      MODAL_BACKGROUND: triple(surfaceBg),
-      MODAL_FOOTER_BACKGROUND: triple(elevatedBg),
-      ALERT_BG: triple(elevatedBg),
-      ACTION_SHEET_GRADIENT_BG: triple(elevatedBg),
-      TOAST_BG: triple(elevatedBg),
-      EXPRESSION_PICKER_BG: triple(surfaceBg),
-      AUTOCOMPLETE_BG: triple(elevatedBg),
-      ANDROID_NAVIGATION_BAR_BACKGROUND: triple(chatBg),
-      ANDROID_RIPPLE: triple(hexWithAlpha(accent, 0.25)),
-      YOU_BAR_BG: triple(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_RAISED: triple(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_OVERLAY: triple(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_ACTIVE: triple(cardPressed),
-      // Message Composer & Inputs
-      CHAT_INPUT_CONTAINER_BACKGROUND: triple(inputBg),
-      CHANNELTEXTAREA_BACKGROUND: triple(inputBg),
-      REDESIGN_CHAT_INPUT_BACKGROUND: triple(inputBg),
-      INPUT_BACKGROUND: triple(inputBg),
-      DEPRECATED_TEXT_INPUT_BG: triple(inputBg),
-      // Borders, Dividers & Interaction Overlays
-      BORDER_FAINT: triple(modFaint),
-      BORDER_SUBTLE: triple(borderSubtle),
-      BORDER_STRONG: triple(borderStrong),
-      CHAT_BORDER: triple(borderSubtle),
-      DIVIDER_SUBTLE: triple(borderSubtle),
-      DIVIDER_STRONG: triple(borderStrong),
-      BG_MOD_FAINT: triple(modFaint),
-      BG_MOD_SUBTLE: triple(modSubtle),
-      BG_MOD_STRONG: triple(modStrong),
-      BACKGROUND_MODIFIER_ACCENT: triple(borderSubtle),
-      BACKGROUND_MODIFIER_HOVER: triple(modFaint),
-      BACKGROUND_MODIFIER_ACTIVE: triple(modSubtle),
-      BACKGROUND_MODIFIER_SELECTED: triple(modStrong),
-      // Accent, Brand & Buttons
-      BACKGROUND_ACCENT: triple(accent),
-      BG_BRAND: triple(accent),
-      BADGE_BRAND_BG: triple(accent),
-      TEXT_BRAND: triple(accent),
-      TEXT_LINK: triple(accent),
-      TEXT_LINK_LOW_SATURATION: triple(mentionFg),
-      CONTROL_BRAND_FOREGROUND: triple(accent),
-      CONTROL_BRAND_FOREGROUND_NEW: triple(accent),
-      FOCUS_PRIMARY: triple(accent),
-      INPUT_FOCUSED_BORDER: triple(accent),
-      REDESIGN_BUTTON_PRIMARY_BACKGROUND: triple(accent),
-      REDESIGN_BUTTON_PRIMARY_PRESSED_BACKGROUND: triple(accentPressed),
-      REDESIGN_BUTTON_ACTIVE_BACKGROUND: triple(accent),
-      REDESIGN_BUTTON_ACTIVE_PRESSED_BACKGROUND: triple(accentPressed),
-      REDESIGN_BUTTON_SELECTED_BACKGROUND: triple(accent),
-      REDESIGN_BUTTON_SELECTED_PRESSED_BACKGROUND: triple(accentPressed),
-      REDESIGN_BUTTON_SECONDARY_BACKGROUND: triple(elevatedBg),
-      REDESIGN_BUTTON_SECONDARY_PRESSED_BACKGROUND: triple(cardPressed),
-      REDESIGN_BUTTON_SECONDARY_BORDER: triple(borderSubtle),
-      REDESIGN_BUTTON_SECONDARY_TEXT: triple(textPrimary),
-      REDESIGN_BUTTON_TERTIARY_BACKGROUND: triple(surfaceBg),
-      REDESIGN_BUTTON_TERTIARY_PRESSED_BACKGROUND: triple(cardPressed),
-      REDESIGN_BUTTON_TERTIARY_TEXT: triple(textPrimary),
-      REDESIGN_INPUT_CONTROL_ACTIVE_BG: triple(accent),
-      REDESIGN_INPUT_CONTROL_SELECTED: triple(accent),
-      // Primary Typography & Icons
-      TEXT_NORMAL: triple(textPrimary),
-      TEXT_PRIMARY: triple(textPrimary),
-      HEADER_PRIMARY: triple(textPrimary),
-      MOBILE_TEXT_HEADING_PRIMARY: triple(textPrimary),
-      INTERACTIVE_ACTIVE: triple(textPrimary),
-      INTERACTIVE_HOVER: triple(textPrimary),
-      ICON_PRIMARY: triple(textPrimary),
-      REDESIGN_CHANNEL_NAME_TEXT: triple(textPrimary),
-      EMBED_TITLE: triple(textPrimary),
-      // Muted Typography & Secondary Icons
-      TEXT_MUTED: triple(textMuted),
-      TEXT_SECONDARY: triple(textMuted),
-      TEXT_LOW_CONTRAST: triple(textMuted),
-      HEADER_SECONDARY: triple(textMuted),
-      HEADER_MUTED: triple(textMuted),
-      CHANNELS_DEFAULT: triple(textMuted),
-      CHANNEL_ICON: triple(textMuted),
-      CHANNEL_TEXT_AREA_PLACEHOLDER: triple(textMuted),
-      INPUT_PLACEHOLDER_TEXT: triple(textMuted),
-      INTERACTIVE_NORMAL: triple(textMuted),
-      INTERACTIVE_MUTED: triple(hexWithAlpha(textMuted, 0.65)),
-      ICON_SECONDARY: triple(textMuted),
-      ICON_MUTED: triple(hexWithAlpha(textMuted, 0.7)),
-      REDESIGN_CHANNEL_CATEGORY_NAME_TEXT: triple(textMuted),
-      REDESIGN_CHANNEL_MESSAGE_PREVIEW_TEXT: triple(textMuted),
-      REDESIGN_CHANNEL_NAME_MUTED_TEXT: triple(hexWithAlpha(textMuted, 0.65)),
-      // Mentions & Highlights
-      BACKGROUND_MENTIONED: triple(mentionBg),
-      BACKGROUND_MENTIONED_HOVER: triple(mentionHoverBg),
-      BACKGROUND_MESSAGE_HOVER: triple(modFaint),
-      MENTION_BACKGROUND: triple(mentionBg),
-      MENTION_FOREGROUND: triple(mentionFg),
-      BACKGROUND_MESSAGE_HIGHLIGHT: triple(mentionBg),
-      BACKGROUND_MESSAGE_HIGHLIGHT_HOVER: triple(mentionHoverBg),
-      CHAT_SWIPE_TO_REPLY_BACKGROUND: triple(surfaceBg)
+      // === 2025/2026 Discord Mana Visual Refresh Core Surfaces ===
+      BACKGROUND_BASE_LOW: pair(chatBg),
+      BACKGROUND_BASE_LOWER: pair(surfaceBg),
+      BACKGROUND_BASE_LOWEST: pair(sunkenBg),
+      BACKGROUND_SURFACE_HIGH: pair(elevatedBg),
+      BACKGROUND_SURFACE_HIGHER: pair(elevatedBg),
+      BACKGROUND_SURFACE_HIGHEST: pair(highestBg),
+      BACKGROUND_SURFACE_OVER: pair(elevatedBg),
+      BACKGROUND_MOD_SUBTLE: pair(modSubtle),
+      BACKGROUND_MOD_NORMAL: pair(modStrong),
+      BACKGROUND_MOD_STRONG: pair(activePillBg),
+      BACKGROUND_MOD_MUTED: pair(modFaint),
+      CHAT_BACKGROUND_DEFAULT: pair(chatBg),
+      CHAT_INPUT_BACKGROUND: pair(inputBg),
+      CARD_BACKGROUND_DEFAULT: pair(surfaceBg),
+      CARD_BACKGROUND_HOVER: pair(cardPressed),
+      HEADER_BAR_BACKGROUND: pair(chatBg),
+      NAVIGATION_BAR_BACKGROUND: pair(chatBg),
+      TAB_BAR_BACKGROUND: pair(surfaceBg),
+      // === Primary Chat Canvas ===
+      BACKGROUND_PRIMARY: pair(chatBg),
+      BG_BASE_PRIMARY: pair(chatBg),
+      CHAT_BACKGROUND: pair(chatBg),
+      HOME_BACKGROUND: pair(chatBg),
+      BACKGROUND_MOBILE_PRIMARY: pair(chatBg),
+      REDESIGN_ONLY_BACKGROUND_DEFAULT: pair(chatBg),
+      // === Sidebars, Server Rail, Cards & Embeds ===
+      BACKGROUND_SECONDARY: pair(surfaceBg),
+      BACKGROUND_SECONDARY_ALT: pair(surfaceBg),
+      BG_BASE_SECONDARY: pair(surfaceBg),
+      BACKGROUND_MOBILE_SECONDARY: pair(surfaceBg),
+      CARD_PRIMARY_BG: pair(surfaceBg),
+      CARD_SECONDARY_BG: pair(elevatedBg),
+      CARD_PRIMARY_PRESSED_BG: pair(cardPressed),
+      CARD_SECONDARY_PRESSED_BG: pair(cardPressed),
+      EMBED_BACKGROUND: pair(surfaceBg),
+      EMBED_BACKGROUND_ALTERNATE: pair(elevatedBg),
+      PANEL_BG: pair(surfaceBg),
+      REDESIGN_ONLY_BACKGROUND_SUNKEN: pair(sunkenBg),
+      REDESIGN_ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
+      REDESIGN_ACTIVITY_CARD_BACKGROUND_PRESSED: pair(cardPressed),
+      ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
+      // === Top-Left DM Bubble, Elevated Bars, Floating Menus & Sheets ===
+      GUILD_ICON_INACTIVE_BG: pair(elevatedBg),
+      GUILD_ICON_INACTIVE_NESTED_BG: pair(surfaceBg),
+      BACKGROUND_TERTIARY: pair(elevatedBg),
+      BG_BASE_TERTIARY: pair(elevatedBg),
+      BACKGROUND_FLOATING: pair(elevatedBg),
+      BACKGROUND_NESTED_FLOATING: pair(elevatedBg),
+      BG_SURFACE_OVERLAY: pair(elevatedBg),
+      BG_SURFACE_OVERLAY_TMP: pair(elevatedBg),
+      BG_SURFACE_RAISED: pair(elevatedBg),
+      BG_BACKDROP: pair(hexWithAlpha(chatBg, 0.72)),
+      MODAL_BACKGROUND: pair(surfaceBg),
+      MODAL_FOOTER_BACKGROUND: pair(elevatedBg),
+      ALERT_BG: pair(elevatedBg),
+      ACTION_SHEET_GRADIENT_BG: pair(elevatedBg),
+      TOAST_BG: pair(elevatedBg),
+      EXPRESSION_PICKER_BG: pair(surfaceBg),
+      AUTOCOMPLETE_BG: pair(elevatedBg),
+      ANDROID_NAVIGATION_BAR_BACKGROUND: pair(chatBg),
+      ANDROID_RIPPLE: pair(hexWithAlpha(accent, 0.25)),
+      YOU_BAR_BG: pair(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_RAISED: pair(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_OVERLAY: pair(elevatedBg),
+      REDESIGN_ONLY_BACKGROUND_ACTIVE: pair(activePillBg),
+      // === Message Composer & Inputs ===
+      CHAT_INPUT_CONTAINER_BACKGROUND: pair(inputBg),
+      CHANNELTEXTAREA_BACKGROUND: pair(inputBg),
+      REDESIGN_CHAT_INPUT_BACKGROUND: pair(inputBg),
+      INPUT_BACKGROUND: pair(inputBg),
+      INPUT_BACKGROUND_DEFAULT: pair(inputBg),
+      DEPRECATED_TEXT_INPUT_BG: pair(inputBg),
+      // === Borders, Dividers & Interaction Overlays ===
+      BORDER_FAINT: pair(modFaint),
+      BORDER_SUBTLE: pair(borderSubtle),
+      BORDER_NORMAL: pair(borderSubtle),
+      BORDER_STRONG: pair(borderStrong),
+      BORDER_MUTED: pair(modFaint),
+      CHAT_BORDER: pair(borderSubtle),
+      DIVIDER_SUBTLE: pair(borderSubtle),
+      DIVIDER_STRONG: pair(borderStrong),
+      BG_MOD_FAINT: pair(modFaint),
+      BG_MOD_SUBTLE: pair(modSubtle),
+      BG_MOD_STRONG: pair(activePillBg),
+      BACKGROUND_MODIFIER_ACCENT: pair(borderSubtle),
+      BACKGROUND_MODIFIER_HOVER: pair(modFaint),
+      BACKGROUND_MODIFIER_ACTIVE: pair(modSubtle),
+      BACKGROUND_MODIFIER_SELECTED: pair(activePillBg),
+      // === Accent, Brand & Buttons ===
+      BACKGROUND_ACCENT: pair(accent),
+      BG_BRAND: pair(accent),
+      BADGE_BRAND_BG: pair(accent),
+      TEXT_BRAND: pair(accent),
+      TEXT_LINK: pair(accent),
+      TEXT_LINK_LOW_SATURATION: pair(mentionFg),
+      CONTROL_BRAND_FOREGROUND: pair(accent),
+      CONTROL_BRAND_FOREGROUND_NEW: pair(accent),
+      FOCUS_PRIMARY: pair(accent),
+      INPUT_FOCUSED_BORDER: pair(accent),
+      REDESIGN_BUTTON_PRIMARY_BACKGROUND: pair(accent),
+      REDESIGN_BUTTON_PRIMARY_PRESSED_BACKGROUND: pair(accentPressed),
+      REDESIGN_BUTTON_ACTIVE_BACKGROUND: pair(accent),
+      REDESIGN_BUTTON_ACTIVE_PRESSED_BACKGROUND: pair(accentPressed),
+      REDESIGN_BUTTON_SELECTED_BACKGROUND: pair(accent),
+      REDESIGN_BUTTON_SELECTED_PRESSED_BACKGROUND: pair(accentPressed),
+      REDESIGN_BUTTON_SECONDARY_BACKGROUND: pair(elevatedBg),
+      REDESIGN_BUTTON_SECONDARY_PRESSED_BACKGROUND: pair(cardPressed),
+      REDESIGN_BUTTON_SECONDARY_BORDER: pair(borderSubtle),
+      REDESIGN_BUTTON_SECONDARY_TEXT: pair(textPrimary),
+      REDESIGN_BUTTON_TERTIARY_BACKGROUND: pair(surfaceBg),
+      REDESIGN_BUTTON_TERTIARY_PRESSED_BACKGROUND: pair(cardPressed),
+      REDESIGN_BUTTON_TERTIARY_TEXT: pair(textPrimary),
+      REDESIGN_INPUT_CONTROL_ACTIVE_BG: pair(accent),
+      REDESIGN_INPUT_CONTROL_SELECTED: pair(accent),
+      // === Primary Typography & Icons ===
+      TEXT_NORMAL: pair(textPrimary),
+      TEXT_DEFAULT: pair(textPrimary),
+      TEXT_STRONG: pair(textPrimary),
+      TEXT_PRIMARY: pair(textPrimary),
+      HEADER_PRIMARY: pair(textPrimary),
+      MOBILE_TEXT_HEADING_PRIMARY: pair(textPrimary),
+      INTERACTIVE_ACTIVE: pair(textPrimary),
+      INTERACTIVE_HOVER: pair(textPrimary),
+      INTERACTIVE_TEXT_ACTIVE: pair(textPrimary),
+      INTERACTIVE_ICON_ACTIVE: pair(textPrimary),
+      ICON_PRIMARY: pair(textPrimary),
+      ICON_STRONG: pair(textPrimary),
+      REDESIGN_CHANNEL_NAME_TEXT: pair(textPrimary),
+      EMBED_TITLE: pair(textPrimary),
+      // === Muted Typography & Secondary Icons ===
+      TEXT_MUTED: pair(textMuted),
+      TEXT_SUBTLE: pair(textMuted),
+      TEXT_SECONDARY: pair(textMuted),
+      TEXT_LOW_CONTRAST: pair(textMuted),
+      HEADER_SECONDARY: pair(textMuted),
+      HEADER_MUTED: pair(textMuted),
+      CHANNELS_DEFAULT: pair(textMuted),
+      CHANNEL_ICON: pair(textMuted),
+      CHANNEL_TEXT_AREA_PLACEHOLDER: pair(textMuted),
+      INPUT_PLACEHOLDER_TEXT: pair(textMuted),
+      INTERACTIVE_NORMAL: pair(textMuted),
+      INTERACTIVE_TEXT_DEFAULT: pair(textMuted),
+      INTERACTIVE_ICON_DEFAULT: pair(textMuted),
+      INTERACTIVE_MUTED: pair(hexWithAlpha(textMuted, 0.65)),
+      ICON_SECONDARY: pair(textMuted),
+      ICON_MUTED: pair(hexWithAlpha(textMuted, 0.7)),
+      REDESIGN_CHANNEL_CATEGORY_NAME_TEXT: pair(textMuted),
+      REDESIGN_CHANNEL_MESSAGE_PREVIEW_TEXT: pair(textMuted),
+      REDESIGN_CHANNEL_NAME_MUTED_TEXT: pair(hexWithAlpha(textMuted, 0.65)),
+      // === Mentions & Highlights ===
+      BACKGROUND_MENTIONED: pair(mentionBg),
+      BACKGROUND_MENTIONED_HOVER: pair(mentionHoverBg),
+      BACKGROUND_MESSAGE_HOVER: pair(modFaint),
+      MENTION_BACKGROUND: pair(mentionBg),
+      MENTION_FOREGROUND: pair(mentionFg),
+      BACKGROUND_MESSAGE_HIGHLIGHT: pair(mentionBg),
+      BACKGROUND_MESSAGE_HIGHLIGHT_HOVER: pair(mentionHoverBg),
+      CHAT_SWIPE_TO_REPLY_BACKGROUND: pair(surfaceBg)
     };
     var rawColors2 = {
       PRIMARY_100: textPrimary,
@@ -7574,12 +7607,17 @@
       PRIMARY_400: textMuted,
       PRIMARY_460: elevatedBg,
       PRIMARY_500: elevatedBg,
+      PRIMARY_530: elevatedBg,
       PRIMARY_560: surfaceBg,
       PRIMARY_600: chatBg,
       PRIMARY_630: surfaceBg,
       PRIMARY_660: surfaceBg,
       PRIMARY_700: elevatedBg,
+      PRIMARY_730: sunkenBg,
+      PRIMARY_760: sunkenBg,
       PRIMARY_800: sunkenBg,
+      PRIMARY_830: sunkenBg,
+      PRIMARY_860: sunkenBg,
       PRIMARY_900: sunkenBg,
       BLACK_500: chatBg,
       BLACK_530: chatBg,
@@ -7594,13 +7632,22 @@
       BLACK_830: sunkenBg,
       BLACK_860: sunkenBg,
       BLACK_900: sunkenBg,
+      PLUM_10: textMuted,
+      PLUM_11: textMuted,
+      PLUM_12: textMuted,
+      PLUM_13: elevatedBg,
+      PLUM_14: elevatedBg,
       PLUM_15: elevatedBg,
       PLUM_16: elevatedBg,
       PLUM_17: surfaceBg,
       PLUM_18: surfaceBg,
+      PLUM_19: surfaceBg,
       PLUM_20: chatBg,
+      PLUM_21: chatBg,
       PLUM_22: chatBg,
+      PLUM_23: sunkenBg,
       PLUM_24: sunkenBg,
+      PLUM_25: sunkenBg,
       PLUM_26: sunkenBg,
       BRAND_260: mentionFg,
       BRAND_360: accent,
@@ -7608,6 +7655,64 @@
       BRAND_560: accentPressed,
       WHITE_500: textPrimary
     };
+    try {
+      var tokenRef3 = findByProps("SemanticColor");
+      if (tokenRef3?.SemanticColor) {
+        for (var key of Object.keys(tokenRef3.SemanticColor)) {
+          if (key in semanticColors2)
+            continue;
+          if (PROTECTED_SEMANTIC_RE.test(key))
+            continue;
+          if (/CHAT_BACKGROUND|CHAT_BG|BG_CHAT|MESSAGE_LIST_BG|BASE_LOW$|BASE_DEFAULT|BG_BASE_PRIMARY|MOBILE_PRIMARY|CHAT_CANVAS/i.test(key)) {
+            semanticColors2[key] = pair(chatBg);
+          } else if (/CHAT_INPUT|INPUT_BACKGROUND|INPUT_BG|TEXTAREA_BACKGROUND|TEXT_INPUT_BG|SEARCH_.*BACKGROUND|SEARCH_.*BG/i.test(key)) {
+            semanticColors2[key] = pair(inputBg);
+          } else if (/BASE_LOWEST|SUNKEN/i.test(key)) {
+            semanticColors2[key] = pair(sunkenBg);
+          } else if (/BASE_LOWER|CARD_BACKGROUND|CARD_PRIMARY|EMBED_BACKGROUND|SIDEBAR|CHANNEL_LIST|DM_LIST/i.test(key)) {
+            semanticColors2[key] = pair(surfaceBg);
+          } else if (/GUILD_ICON_INACTIVE|HOME_ICON_BG|DM_BUTTON|SURFACE_HIGH|SURFACE_OVER|SURFACE_RAISED|FLOATING|MODAL_.*BG|MODAL_.*BACKGROUND|SHEET_.*BG|SHEET_.*BACKGROUND|HEADER_.*BG|HEADER_.*BACKGROUND|NAV.*BACKGROUND|TAB_BAR.*BACKGROUND|APP_BAR/i.test(key)) {
+            semanticColors2[key] = pair(elevatedBg);
+          } else if (/BACKGROUND_MOD_STRONG|MODIFIER_SELECTED/i.test(key)) {
+            semanticColors2[key] = pair(activePillBg);
+          } else if (/BACKGROUND_MOD_|BG_MOD_|MODIFIER_ACTIVE|MODIFIER_HOVER/i.test(key)) {
+            semanticColors2[key] = pair(modSubtle);
+          } else if (/^(BORDER_|DIVIDER_)/i.test(key)) {
+            semanticColors2[key] = pair(borderSubtle);
+          } else if (/BUTTON_FILLED_BRAND_BACKGROUND/i.test(key)) {
+            semanticColors2[key] = pair(accent);
+          }
+        }
+      }
+      if (tokenRef3?.RawColor && !isLight) {
+        for (var rawKey of Object.keys(tokenRef3.RawColor)) {
+          if (rawKey in rawColors2)
+            continue;
+          if (!/^(NEUTRAL|ASH|ONYX|DARK|CHARCOAL|SLATE|PLUM|PRIMARY|BLACK)_/i.test(rawKey))
+            continue;
+          var origVal = tokenRef3.RawColor[rawKey];
+          if (typeof origVal !== "string")
+            continue;
+          var cleanOrig = normalizeHex6(origVal, "");
+          if (!cleanOrig)
+            continue;
+          var { r, g: g2, b: b3 } = hexToRgb(cleanOrig);
+          var sat = Math.max(r, g2, b3) - Math.min(r, g2, b3);
+          var lum = (r * 299 + g2 * 587 + b3 * 114) / 1e3;
+          if (sat > 28 || lum > 72)
+            continue;
+          if (lum <= 16)
+            rawColors2[rawKey] = sunkenBg;
+          else if (lum <= 34)
+            rawColors2[rawKey] = chatBg;
+          else if (lum <= 50)
+            rawColors2[rawKey] = surfaceBg;
+          else
+            rawColors2[rawKey] = elevatedBg;
+        }
+      }
+    } catch (e) {
+    }
     var manifest = {
       spec: 2,
       name: look.name || "Theme Studio Look",
@@ -7694,6 +7799,8 @@
     var d = DEFAULT_DRAFT_LOOK.colors;
     var colors = {
       chatBg: pickFromRecord(sem, raw, [
+        "BACKGROUND_BASE_LOW",
+        "CHAT_BACKGROUND_DEFAULT",
         "CHAT_BACKGROUND",
         "BACKGROUND_PRIMARY",
         "BG_BASE_PRIMARY",
@@ -7704,6 +7811,7 @@
         "BLACK_500"
       ], isLight, d.chatBg),
       surfaceBg: pickFromRecord(sem, raw, [
+        "BACKGROUND_BASE_LOWER",
         "BACKGROUND_SECONDARY",
         "CARD_PRIMARY_BG",
         "BG_BASE_SECONDARY",
@@ -7714,6 +7822,7 @@
         "BLACK_600"
       ], isLight, d.surfaceBg),
       elevatedBg: pickFromRecord(sem, raw, [
+        "BACKGROUND_SURFACE_HIGH",
         "BACKGROUND_TERTIARY",
         "BACKGROUND_FLOATING",
         "BG_SURFACE_OVERLAY",
@@ -7724,6 +7833,7 @@
         "BLACK_660"
       ], isLight, d.elevatedBg),
       inputBg: pickFromRecord(sem, raw, [
+        "CHAT_INPUT_BACKGROUND",
         "CHAT_INPUT_CONTAINER_BACKGROUND",
         "CHANNELTEXTAREA_BACKGROUND",
         "REDESIGN_CHAT_INPUT_BACKGROUND",
@@ -7743,6 +7853,7 @@
       ], isLight, d.accent),
       textPrimary: pickFromRecord(sem, raw, [
         "TEXT_NORMAL",
+        "TEXT_DEFAULT",
         "TEXT_PRIMARY",
         "HEADER_PRIMARY"
       ], [
@@ -7752,6 +7863,7 @@
       ], isLight, d.textPrimary),
       textMuted: pickFromRecord(sem, raw, [
         "TEXT_MUTED",
+        "TEXT_SUBTLE",
         "TEXT_SECONDARY",
         "HEADER_SECONDARY",
         "CHANNELS_DEFAULT"
@@ -7780,7 +7892,7 @@
       wallpaper
     };
   }
-  var STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS;
+  var STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS, PROTECTED_SEMANTIC_RE;
   var init_themeEngine = __esm({
     "src/core/ultimate/themeEngine.ts"() {
       "use strict";
@@ -7789,6 +7901,7 @@
       init_async_to_generator();
       init_themes();
       init_preferences();
+      init_metro();
       init_colorMath();
       init_storage4();
       STUDIO_ACTIVE_THEME_ID = "studio://active";
@@ -7886,6 +7999,7 @@
           }
         }
       ];
+      PROTECTED_SEMANTIC_RE = /PROFILE_GRADIENT|USER_PROFILE|STATUS_|FEEDBACK_|DANGER|CRITICAL|POSITIVE|WARNING|SUCCESS|ONLINE|IDLE|DND|SPEAKING|NITRO|PREMIUM|BOOST|CREATOR_REVENUE|POLLS_|SPOILER_|AUTOMOD|VOICE_VIDEO|STAGE_/i;
     }
   });
 
@@ -8946,7 +9060,7 @@
           BundleUpdaterManager.reload();
           return;
         }
-        showToast(`Applied "${clean.name}"! Tap Reload App for full native screens`, findAssetId("CheckmarkSmallIcon"));
+        showToast(`Saved "${clean.name}"! Swipe-close & reopen Discord once to paint native chats 100%`, findAssetId("CheckmarkSmallIcon"));
       } catch (e) {
         showToast(`Apply error: ${String(e?.message || e).slice(0, 80)}`, findAssetId("Small"));
       }
@@ -16166,7 +16280,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.2"})`
+          useTrailing: () => `(${"Ultimate v1.3"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -16691,7 +16805,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${ClientInfoManager.getConstants().Build}`,
-          `Kettu: ${"Ultimate v1.2"}`,
+          `Kettu: ${"Ultimate v1.3"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
