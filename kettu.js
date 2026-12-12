@@ -5367,7 +5367,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.5";
+      versionHash = "Ultimate v1.6";
     }
   });
 
@@ -7712,6 +7712,26 @@
       MOBILE_FLOATING_ACCESSORY_BACKGROUND: pair(elevatedBg),
       MOBILE_FLOATING_ACCESSORY_BORDER: pair(borderSubtle),
       MOBILE_VOICE_MESSAGE_RECORDING_WAVEFORM_BAR_BACKGROUND: pair(accent),
+      // === Top Bar, Headers, Menus & Expression Picker ===
+      MOBILE_HEADER_BORDER: pair(borderSubtle),
+      MOBILE_HEADER_ICON_ACTIVE: pair(textPrimary),
+      MOBILE_HEADER_ICON_DEFAULT: pair(textMuted),
+      STANDALONE_CHANNEL_HEADER_BORDER: pair(borderSubtle),
+      MOBILE_COMMAND_BAR_BACKGROUND: pair(elevatedBg),
+      MOBILE_COMMAND_BAR_DIVIDER: pair(borderSubtle),
+      MOBILE_EXPRESSION_PICKER_BACKGROUND_DEFAULT: pair(surfaceBg),
+      MOBILE_KEYBOARD_GAP_BACKGROUND: pair(chatBg),
+      MOBILE_KEYBOARD_PANEL_BACKGROUND: pair(surfaceBg),
+      MOBILE_SEGMENTED_CONTROL_BACKGROUND: pair(surfaceBg),
+      MOBILE_SEGMENTED_CONTROL_INDICATOR_BACKGROUND: pair(elevatedBg),
+      TABLEROW_BACKGROUND_DEFAULT: pair(surfaceBg),
+      TABLEROW_BACKGROUND_PRESSED: pair(cardPressed),
+      GUILD_FOLDER_BACKGROUND: pair(elevatedBg),
+      BACKGROUND_APP_LAUNCHER_CARD_DEFAULT: pair(surfaceBg),
+      BACKGROUND_APP_LAUNCHER_ROW_DEFAULT: pair(surfaceBg),
+      INTERACTIVE_BACKGROUND_DEFAULT: pair(surfaceBg),
+      INTERACTIVE_BACKGROUND_ACTIVE: pair(cardPressed),
+      INTERACTIVE_BACKGROUND_SELECTED: pair(activePillBg),
       // === Elevated Surfaces, Sheets, Popups & Dividers ===
       BACKGROUND_SURFACE_HIGH: pair(elevatedBg),
       BACKGROUND_SURFACE_RAISED: pair(elevatedBg),
@@ -7890,7 +7910,6 @@
       PLUM_23: elevatedBg,
       PLUM_24: surfaceBg,
       PLUM_25: chatBg,
-      BLACK_500: hexWithAlpha(chatBg, 0.7),
       BRAND_200: mentionFg,
       BRAND_260: mentionFg,
       BRAND_300: accent,
@@ -7912,6 +7931,19 @@
       WHITE_500: textPrimary,
       WHITE_630: textMuted
     };
+    if (!isLight) {
+      for (var n = 56; n <= 100; n++) {
+        var key = `NEUTRAL_${n}`;
+        if (n <= 75)
+          rawColors2[key] = elevatedBg;
+        else if (n <= 84)
+          rawColors2[key] = surfaceBg;
+        else if (n <= 93)
+          rawColors2[key] = chatBg;
+        else
+          rawColors2[key] = sunkenBg;
+      }
+    }
     var manifest = {
       spec: 2,
       name: look.name || "Theme Studio Look",
@@ -16818,7 +16850,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.5"})`
+          useTrailing: () => `(${"Ultimate v1.6"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -17343,7 +17375,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${NativeClientInfoModule2?.getConstants?.()?.Build ?? "unknown"}`,
-          `Kettu: ${"Ultimate v1.5"}`,
+          `Kettu: ${"Ultimate v1.6"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
