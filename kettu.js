@@ -5361,7 +5361,7 @@
       rdtClient = null;
       rdtConnected = false;
       changeHooks = /* @__PURE__ */ new Set();
-      versionHash = "Ultimate v1.3";
+      versionHash = "Ultimate v1.4";
     }
   });
 
@@ -7424,64 +7424,85 @@
     var textMuted = normalizeHex6(c2.textMuted, "#8E98B8");
     var mentionGlow = normalizeHex6(c2.mentionGlow, accent);
     var accentPressed = mixHex(accent, "#000000", 0.18);
-    var cardPressed = mixHex(surfaceBg, textPrimary, 0.09);
-    var activePillBg = mixHex(elevatedBg, accent, 0.16);
-    var highestBg = mixHex(elevatedBg, textPrimary, 0.06);
-    var borderSubtle = hexWithAlpha(textPrimary, isLight ? 0.12 : 0.1);
-    var borderStrong = hexWithAlpha(textPrimary, isLight ? 0.22 : 0.18);
-    var modFaint = hexWithAlpha(textPrimary, 0.05);
-    var modSubtle = hexWithAlpha(textPrimary, 0.09);
-    var modStrong = hexWithAlpha(textPrimary, 0.15);
-    var mentionBg = hexWithAlpha(mentionGlow, 0.16);
-    var mentionHoverBg = hexWithAlpha(mentionGlow, 0.24);
+    var cardPressed = mixHex(surfaceBg, textPrimary, 0.08);
+    var activePillBg = mixHex(elevatedBg, accent, 0.18);
+    var borderSubtle = hexWithAlpha(textPrimary, isLight ? 0.14 : 0.12);
+    var borderStrong = hexWithAlpha(textPrimary, isLight ? 0.24 : 0.2);
+    var modFaint = hexWithAlpha(textPrimary, 0.06);
+    var modSubtle = hexWithAlpha(textPrimary, 0.1);
+    var modStrong = hexWithAlpha(textPrimary, 0.16);
+    var mentionBg = hexWithAlpha(mentionGlow, 0.2);
+    var mentionHoverBg = hexWithAlpha(mentionGlow, 0.28);
     var mentionFg = isLight ? mixHex(mentionGlow, "#000000", 0.2) : mixHex(mentionGlow, "#FFFFFF", 0.25);
     var sunkenBg = mixHex(chatBg, "#000000", isLight ? 0.05 : 0.35);
     var semanticColors2 = {
-      // === 2025/2026 Discord Mana Visual Refresh Core Surfaces ===
+      // === Actual Chat & DM Canvas (2026 Discord Mobile Core Keys) ===
+      CHANNEL_BACKGROUND_DEFAULT: pair(chatBg),
+      CHAT_BACKGROUND: pair(chatBg),
       BACKGROUND_BASE_LOW: pair(chatBg),
       BACKGROUND_BASE_LOWER: pair(surfaceBg),
       BACKGROUND_BASE_LOWEST: pair(sunkenBg),
-      BACKGROUND_SURFACE_HIGH: pair(elevatedBg),
-      BACKGROUND_SURFACE_HIGHER: pair(elevatedBg),
-      BACKGROUND_SURFACE_HIGHEST: pair(highestBg),
-      BACKGROUND_SURFACE_OVER: pair(elevatedBg),
-      BACKGROUND_MOD_SUBTLE: pair(modSubtle),
-      BACKGROUND_MOD_NORMAL: pair(modStrong),
-      BACKGROUND_MOD_STRONG: pair(activePillBg),
-      BACKGROUND_MOD_MUTED: pair(modFaint),
-      CHAT_BACKGROUND_DEFAULT: pair(chatBg),
-      CHAT_INPUT_BACKGROUND: pair(inputBg),
-      CARD_BACKGROUND_DEFAULT: pair(surfaceBg),
-      CARD_BACKGROUND_HOVER: pair(cardPressed),
-      HEADER_BAR_BACKGROUND: pair(chatBg),
-      NAVIGATION_BAR_BACKGROUND: pair(chatBg),
-      TAB_BAR_BACKGROUND: pair(surfaceBg),
-      // === Primary Chat Canvas ===
       BACKGROUND_PRIMARY: pair(chatBg),
       BG_BASE_PRIMARY: pair(chatBg),
-      CHAT_BACKGROUND: pair(chatBg),
       HOME_BACKGROUND: pair(chatBg),
       BACKGROUND_MOBILE_PRIMARY: pair(chatBg),
+      ANDROID_NAVIGATION_BAR_BACKGROUND: pair(chatBg),
+      ANDROID_NAVIGATION_SCRIM_BACKGROUND: pair(chatBg),
       REDESIGN_ONLY_BACKGROUND_DEFAULT: pair(chatBg),
-      // === Sidebars, Server Rail, Cards & Embeds ===
+      PANEL_BG: pair(surfaceBg),
+      // === Sidebars, Server Rail, Search Bar, Selected Channel & Cards ===
       BACKGROUND_SECONDARY: pair(surfaceBg),
       BACKGROUND_SECONDARY_ALT: pair(surfaceBg),
       BG_BASE_SECONDARY: pair(surfaceBg),
       BACKGROUND_MOBILE_SECONDARY: pair(surfaceBg),
+      CARD_BACKGROUND_DEFAULT: pair(surfaceBg),
+      CARD_BORDER_DEFAULT: pair(borderSubtle),
       CARD_PRIMARY_BG: pair(surfaceBg),
       CARD_SECONDARY_BG: pair(elevatedBg),
+      CARD_SECONDARY_BACKGROUND_DEFAULT: pair(elevatedBg),
+      CARD_MUTED_BG: pair(surfaceBg),
       CARD_PRIMARY_PRESSED_BG: pair(cardPressed),
       CARD_SECONDARY_PRESSED_BG: pair(cardPressed),
       EMBED_BACKGROUND: pair(surfaceBg),
       EMBED_BACKGROUND_ALTERNATE: pair(elevatedBg),
-      PANEL_BG: pair(surfaceBg),
+      MOBILE_EMBED_BACKGROUND_DEFAULT: pair(surfaceBg),
+      MOBILE_CHANNEL_ITEM_BACKGROUND_SELECTED: pair(activePillBg),
+      MOBILE_SEARCHBAR_GRADIENT_BACKGROUND: pair(surfaceBg),
+      MOBILE_ACTIONSHEET_BACKGROUND: pair(surfaceBg),
+      MODAL_BACKGROUND: pair(surfaceBg),
+      MODAL_FOOTER_BACKGROUND: pair(elevatedBg),
+      EXPRESSION_PICKER_BG: pair(surfaceBg),
+      KEYBOARD: pair(surfaceBg),
       REDESIGN_ONLY_BACKGROUND_SUNKEN: pair(sunkenBg),
       REDESIGN_ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
       REDESIGN_ACTIVITY_CARD_BACKGROUND_PRESSED: pair(cardPressed),
       ACTIVITY_CARD_BACKGROUND: pair(surfaceBg),
-      // === Top-Left DM Bubble, Elevated Bars, Floating Menus & Sheets ===
+      // === Top-Left DM Chat Bubble & Guild Rail Icons ===
+      MOBILE_GUILDBAR_ICON_BACKGROUND_DEFAULT: pair(elevatedBg),
+      MOBILE_GUILDBAR_ICON_DEFAULT: pair(textMuted),
       GUILD_ICON_INACTIVE_BG: pair(elevatedBg),
       GUILD_ICON_INACTIVE_NESTED_BG: pair(surfaceBg),
+      // === Message Input Bar & Floating Chat Accessories (Buttons stay 100% crisp & visible!) ===
+      MOBILE_CHATINPUT_BACKGROUND_DEFAULT: pair(inputBg),
+      MOBILE_CHATINPUT_BACKGROUND_ACTIVE: pair(inputBg),
+      MOBILE_CHATINPUT_BORDER_DEFAULT: pair(borderSubtle),
+      MOBILE_CHATINPUT_BORDER_ACTIVE: pair(accent),
+      CHAT_INPUT_BACKGROUND: pair(inputBg),
+      CHAT_INPUT_CONTAINER_BACKGROUND: pair(inputBg),
+      CHANNELTEXTAREA_BACKGROUND: pair(inputBg),
+      REDESIGN_CHAT_INPUT_BACKGROUND: pair(inputBg),
+      INPUT_BACKGROUND: pair(inputBg),
+      INPUT_BACKGROUND_DEFAULT: pair(inputBg),
+      MOBILE_EMOJI_BUTTON_BACKGROUND: pair(elevatedBg),
+      MOBILE_FLOATINGBAR_BACKGROUND: pair(elevatedBg),
+      MOBILE_FLOATINGBAR_BACKGROUND_SCRIM: pair(chatBg),
+      MOBILE_FLOATINGBAR_BACKGROUND_NAMEPLATE: pair(elevatedBg),
+      MOBILE_FLOATING_ACCESSORY_BACKGROUND: pair(elevatedBg),
+      MOBILE_FLOATING_ACCESSORY_BORDER: pair(borderSubtle),
+      MOBILE_VOICE_MESSAGE_RECORDING_WAVEFORM_BAR_BACKGROUND: pair(accent),
+      // === Elevated Surfaces, Sheets, Popups & Dividers ===
+      BACKGROUND_SURFACE_HIGH: pair(elevatedBg),
+      BACKGROUND_SURFACE_RAISED: pair(elevatedBg),
       BACKGROUND_TERTIARY: pair(elevatedBg),
       BG_BASE_TERTIARY: pair(elevatedBg),
       BACKGROUND_FLOATING: pair(elevatedBg),
@@ -7490,44 +7511,34 @@
       BG_SURFACE_OVERLAY_TMP: pair(elevatedBg),
       BG_SURFACE_RAISED: pair(elevatedBg),
       BG_BACKDROP: pair(hexWithAlpha(chatBg, 0.72)),
-      MODAL_BACKGROUND: pair(surfaceBg),
-      MODAL_FOOTER_BACKGROUND: pair(elevatedBg),
+      BACKGROUND_SCRIM: pair(hexWithAlpha(chatBg, 0.72)),
+      BACKGROUND_CODE: pair(surfaceBg),
+      THEME_LOCKED_BLUR_FALLBACK: pair(hexWithAlpha(surfaceBg, 0.95)),
       ALERT_BG: pair(elevatedBg),
       ACTION_SHEET_GRADIENT_BG: pair(elevatedBg),
       TOAST_BG: pair(elevatedBg),
-      EXPRESSION_PICKER_BG: pair(surfaceBg),
       AUTOCOMPLETE_BG: pair(elevatedBg),
-      ANDROID_NAVIGATION_BAR_BACKGROUND: pair(chatBg),
-      ANDROID_RIPPLE: pair(hexWithAlpha(accent, 0.25)),
       YOU_BAR_BG: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_RAISED: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_OVERLAY: pair(elevatedBg),
-      REDESIGN_ONLY_BACKGROUND_ACTIVE: pair(activePillBg),
-      // === Message Composer & Inputs ===
-      CHAT_INPUT_CONTAINER_BACKGROUND: pair(inputBg),
-      CHANNELTEXTAREA_BACKGROUND: pair(inputBg),
-      REDESIGN_CHAT_INPUT_BACKGROUND: pair(inputBg),
-      INPUT_BACKGROUND: pair(inputBg),
-      INPUT_BACKGROUND_DEFAULT: pair(inputBg),
-      DEPRECATED_TEXT_INPUT_BG: pair(inputBg),
-      // === Borders, Dividers & Interaction Overlays ===
+      ANDROID_RIPPLE: pair(hexWithAlpha(accent, 0.25)),
       BORDER_FAINT: pair(modFaint),
       BORDER_SUBTLE: pair(borderSubtle),
-      BORDER_NORMAL: pair(borderSubtle),
       BORDER_STRONG: pair(borderStrong),
-      BORDER_MUTED: pair(modFaint),
+      BORDER_FOCUS: pair(accent),
       CHAT_BORDER: pair(borderSubtle),
       DIVIDER_SUBTLE: pair(borderSubtle),
       DIVIDER_STRONG: pair(borderStrong),
       BG_MOD_FAINT: pair(modFaint),
       BG_MOD_SUBTLE: pair(modSubtle),
-      BG_MOD_STRONG: pair(activePillBg),
+      BG_MOD_STRONG: pair(modStrong),
+      BACKGROUND_MOD_MUTED: pair(elevatedBg),
       BACKGROUND_MODIFIER_ACCENT: pair(borderSubtle),
       BACKGROUND_MODIFIER_HOVER: pair(modFaint),
       BACKGROUND_MODIFIER_ACTIVE: pair(modSubtle),
       BACKGROUND_MODIFIER_SELECTED: pair(activePillBg),
-      // === Accent, Brand & Buttons ===
+      SLIDER_TRACK_BACKGROUND: pair(elevatedBg),
+      // === Brand Accents, Buttons & Switches (2026 Discord Control Tokens) ===
       BACKGROUND_ACCENT: pair(accent),
+      BACKGROUND_BRAND: pair(accent),
       BG_BRAND: pair(accent),
       BADGE_BRAND_BG: pair(accent),
       TEXT_BRAND: pair(accent),
@@ -7535,6 +7546,18 @@
       TEXT_LINK_LOW_SATURATION: pair(mentionFg),
       CONTROL_BRAND_FOREGROUND: pair(accent),
       CONTROL_BRAND_FOREGROUND_NEW: pair(accent),
+      CONTROL_PRIMARY_BACKGROUND_DEFAULT: pair(accent),
+      CONTROL_PRIMARY_TEXT_DEFAULT: pair("#FFFFFF"),
+      CONTROL_SECONDARY_BACKGROUND_DEFAULT: pair(elevatedBg),
+      CONTROL_SECONDARY_TEXT_DEFAULT: pair(textPrimary),
+      CONTROL_CONNECTED_BACKGROUND_DEFAULT: pair(accent),
+      CONTROL_EXPRESSIVE_BACKGROUND_DEFAULT: pair(accent),
+      CONTROL_EXPRESSIVE_TEXT_DEFAULT: pair("#FFFFFF"),
+      SWITCH_BACKGROUND_DEFAULT: pair(elevatedBg),
+      SWITCH_BACKGROUND_SELECTED_DEFAULT: pair(accent),
+      SWITCH_BORDER_DEFAULT: pair(borderStrong),
+      SWITCH_BORDER_SELECTED_DEFAULT: pair(accent),
+      SPINE_DEFAULT: pair(borderStrong),
       FOCUS_PRIMARY: pair(accent),
       INPUT_FOCUSED_BORDER: pair(accent),
       REDESIGN_BUTTON_PRIMARY_BACKGROUND: pair(accent),
@@ -7544,6 +7567,7 @@
       REDESIGN_BUTTON_SELECTED_BACKGROUND: pair(accent),
       REDESIGN_BUTTON_SELECTED_PRESSED_BACKGROUND: pair(accentPressed),
       REDESIGN_BUTTON_SECONDARY_BACKGROUND: pair(elevatedBg),
+      REDESIGN_BUTTON_SECONDARY_ALT_BACKGROUND: pair(elevatedBg),
       REDESIGN_BUTTON_SECONDARY_PRESSED_BACKGROUND: pair(cardPressed),
       REDESIGN_BUTTON_SECONDARY_BORDER: pair(borderSubtle),
       REDESIGN_BUTTON_SECONDARY_TEXT: pair(textPrimary),
@@ -7552,22 +7576,25 @@
       REDESIGN_BUTTON_TERTIARY_TEXT: pair(textPrimary),
       REDESIGN_INPUT_CONTROL_ACTIVE_BG: pair(accent),
       REDESIGN_INPUT_CONTROL_SELECTED: pair(accent),
-      // === Primary Typography & Icons ===
+      // === Crisp Typography & Visible Icons Everywhere ===
       TEXT_NORMAL: pair(textPrimary),
       TEXT_DEFAULT: pair(textPrimary),
       TEXT_STRONG: pair(textPrimary),
       TEXT_PRIMARY: pair(textPrimary),
       HEADER_PRIMARY: pair(textPrimary),
       MOBILE_TEXT_HEADING_PRIMARY: pair(textPrimary),
+      NAVIGATOR_HEADER_TINT: pair(textPrimary),
       INTERACTIVE_ACTIVE: pair(textPrimary),
       INTERACTIVE_HOVER: pair(textPrimary),
+      INTERACTIVE_NORMAL: pair(textPrimary),
       INTERACTIVE_TEXT_ACTIVE: pair(textPrimary),
+      INTERACTIVE_TEXT_DEFAULT: pair(textMuted),
       INTERACTIVE_ICON_ACTIVE: pair(textPrimary),
+      INTERACTIVE_ICON_DEFAULT: pair(textMuted),
+      INTERACTIVE_MUTED: pair(hexWithAlpha(textMuted, 0.7)),
       ICON_PRIMARY: pair(textPrimary),
-      ICON_STRONG: pair(textPrimary),
-      REDESIGN_CHANNEL_NAME_TEXT: pair(textPrimary),
-      EMBED_TITLE: pair(textPrimary),
-      // === Muted Typography & Secondary Icons ===
+      ICON_SECONDARY: pair(textMuted),
+      ICON_MUTED: pair(hexWithAlpha(textMuted, 0.75)),
       TEXT_MUTED: pair(textMuted),
       TEXT_SUBTLE: pair(textMuted),
       TEXT_SECONDARY: pair(textMuted),
@@ -7578,16 +7605,12 @@
       CHANNEL_ICON: pair(textMuted),
       CHANNEL_TEXT_AREA_PLACEHOLDER: pair(textMuted),
       INPUT_PLACEHOLDER_TEXT: pair(textMuted),
-      INTERACTIVE_NORMAL: pair(textMuted),
-      INTERACTIVE_TEXT_DEFAULT: pair(textMuted),
-      INTERACTIVE_ICON_DEFAULT: pair(textMuted),
-      INTERACTIVE_MUTED: pair(hexWithAlpha(textMuted, 0.65)),
-      ICON_SECONDARY: pair(textMuted),
-      ICON_MUTED: pair(hexWithAlpha(textMuted, 0.7)),
+      REDESIGN_CHANNEL_NAME_TEXT: pair(textPrimary),
       REDESIGN_CHANNEL_CATEGORY_NAME_TEXT: pair(textMuted),
       REDESIGN_CHANNEL_MESSAGE_PREVIEW_TEXT: pair(textMuted),
-      REDESIGN_CHANNEL_NAME_MUTED_TEXT: pair(hexWithAlpha(textMuted, 0.65)),
-      // === Mentions & Highlights ===
+      REDESIGN_CHANNEL_NAME_MUTED_TEXT: pair(textMuted),
+      EMBED_TITLE: pair(textPrimary),
+      // === Mentions & Reaction Pills ===
       BACKGROUND_MENTIONED: pair(mentionBg),
       BACKGROUND_MENTIONED_HOVER: pair(mentionHoverBg),
       BACKGROUND_MESSAGE_HOVER: pair(modFaint),
@@ -7595,124 +7618,88 @@
       MENTION_FOREGROUND: pair(mentionFg),
       BACKGROUND_MESSAGE_HIGHLIGHT: pair(mentionBg),
       BACKGROUND_MESSAGE_HIGHLIGHT_HOVER: pair(mentionHoverBg),
-      CHAT_SWIPE_TO_REPLY_BACKGROUND: pair(surfaceBg)
+      CHAT_SWIPE_TO_REPLY_BACKGROUND: pair(surfaceBg),
+      REACTION_BACKGROUND_DEFAULT: pair(elevatedBg),
+      REACTION_BACKGROUND_REACTED_DEFAULT: pair(mentionBg),
+      REACTION_BORDER_DEFAULT: pair(borderSubtle),
+      REACTION_BORDER_REACTED_DEFAULT: pair(accent),
+      REACTION_TEXT_DEFAULT: pair(textMuted),
+      REACTION_TEXT_REACTED_DEFAULT: pair(mentionFg)
     };
     var rawColors2 = {
       PRIMARY_100: textPrimary,
       PRIMARY_130: textPrimary,
+      PRIMARY_160: textPrimary,
       PRIMARY_200: textPrimary,
       PRIMARY_230: textPrimary,
       PRIMARY_300: textMuted,
+      PRIMARY_330: textMuted,
       PRIMARY_360: textMuted,
       PRIMARY_400: textMuted,
+      PRIMARY_430: textMuted,
       PRIMARY_460: elevatedBg,
       PRIMARY_500: elevatedBg,
       PRIMARY_530: elevatedBg,
       PRIMARY_560: surfaceBg,
       PRIMARY_600: chatBg,
       PRIMARY_630: surfaceBg,
+      PRIMARY_645: elevatedBg,
       PRIMARY_660: surfaceBg,
-      PRIMARY_700: elevatedBg,
+      PRIMARY_700: sunkenBg,
       PRIMARY_730: sunkenBg,
-      PRIMARY_760: sunkenBg,
       PRIMARY_800: sunkenBg,
       PRIMARY_830: sunkenBg,
       PRIMARY_860: sunkenBg,
       PRIMARY_900: sunkenBg,
-      BLACK_500: chatBg,
-      BLACK_530: chatBg,
-      BLACK_560: surfaceBg,
-      BLACK_600: surfaceBg,
-      BLACK_630: surfaceBg,
-      BLACK_660: elevatedBg,
-      BLACK_700: sunkenBg,
-      BLACK_730: sunkenBg,
-      BLACK_760: sunkenBg,
-      BLACK_800: sunkenBg,
-      BLACK_830: sunkenBg,
-      BLACK_860: sunkenBg,
-      BLACK_900: sunkenBg,
+      PRIMARY_DARK_200: textPrimary,
+      PRIMARY_DARK_600: chatBg,
+      PRIMARY_DARK_630: surfaceBg,
+      PRIMARY_DARK_660: surfaceBg,
+      PRIMARY_DARK_700: sunkenBg,
+      PRIMARY_DARK_800: sunkenBg,
+      PLUM_1: textPrimary,
+      PLUM_3: textMuted,
+      PLUM_4: textPrimary,
+      PLUM_6: textPrimary,
+      PLUM_9: textMuted,
       PLUM_10: textMuted,
       PLUM_11: textMuted,
-      PLUM_12: textMuted,
+      PLUM_12: elevatedBg,
       PLUM_13: elevatedBg,
-      PLUM_14: elevatedBg,
+      PLUM_14: sunkenBg,
       PLUM_15: elevatedBg,
       PLUM_16: elevatedBg,
       PLUM_17: surfaceBg,
-      PLUM_18: surfaceBg,
-      PLUM_19: surfaceBg,
+      PLUM_18: chatBg,
+      PLUM_19: sunkenBg,
       PLUM_20: chatBg,
-      PLUM_21: chatBg,
-      PLUM_22: chatBg,
-      PLUM_23: sunkenBg,
-      PLUM_24: sunkenBg,
-      PLUM_25: sunkenBg,
-      PLUM_26: sunkenBg,
+      PLUM_21: surfaceBg,
+      PLUM_22: elevatedBg,
+      PLUM_23: elevatedBg,
+      PLUM_24: surfaceBg,
+      PLUM_25: chatBg,
+      BLACK_500: hexWithAlpha(chatBg, 0.7),
+      BRAND_200: mentionFg,
       BRAND_260: mentionFg,
+      BRAND_300: accent,
+      BRAND_330: accent,
+      BRAND_345: accent,
       BRAND_360: accent,
+      BRAND_400: accent,
+      BRAND_430: accent,
+      BRAND_460: accent,
       BRAND_500: accent,
+      BRAND_530: accent,
       BRAND_560: accentPressed,
-      WHITE_500: textPrimary
+      BRAND_600: accentPressed,
+      BRAND_630: accentPressed,
+      BRAND_660: accentPressed,
+      BRAND_700: accentPressed,
+      BLURPLE_50: accent,
+      BLURPLE_65: accent,
+      WHITE_500: textPrimary,
+      WHITE_630: textMuted
     };
-    try {
-      var tokenRef3 = findByProps("SemanticColor");
-      if (tokenRef3?.SemanticColor) {
-        for (var key of Object.keys(tokenRef3.SemanticColor)) {
-          if (key in semanticColors2)
-            continue;
-          if (PROTECTED_SEMANTIC_RE.test(key))
-            continue;
-          if (/CHAT_BACKGROUND|CHAT_BG|BG_CHAT|MESSAGE_LIST_BG|BASE_LOW$|BASE_DEFAULT|BG_BASE_PRIMARY|MOBILE_PRIMARY|CHAT_CANVAS/i.test(key)) {
-            semanticColors2[key] = pair(chatBg);
-          } else if (/CHAT_INPUT|INPUT_BACKGROUND|INPUT_BG|TEXTAREA_BACKGROUND|TEXT_INPUT_BG|SEARCH_.*BACKGROUND|SEARCH_.*BG/i.test(key)) {
-            semanticColors2[key] = pair(inputBg);
-          } else if (/BASE_LOWEST|SUNKEN/i.test(key)) {
-            semanticColors2[key] = pair(sunkenBg);
-          } else if (/BASE_LOWER|CARD_BACKGROUND|CARD_PRIMARY|EMBED_BACKGROUND|SIDEBAR|CHANNEL_LIST|DM_LIST/i.test(key)) {
-            semanticColors2[key] = pair(surfaceBg);
-          } else if (/GUILD_ICON_INACTIVE|HOME_ICON_BG|DM_BUTTON|SURFACE_HIGH|SURFACE_OVER|SURFACE_RAISED|FLOATING|MODAL_.*BG|MODAL_.*BACKGROUND|SHEET_.*BG|SHEET_.*BACKGROUND|HEADER_.*BG|HEADER_.*BACKGROUND|NAV.*BACKGROUND|TAB_BAR.*BACKGROUND|APP_BAR/i.test(key)) {
-            semanticColors2[key] = pair(elevatedBg);
-          } else if (/BACKGROUND_MOD_STRONG|MODIFIER_SELECTED/i.test(key)) {
-            semanticColors2[key] = pair(activePillBg);
-          } else if (/BACKGROUND_MOD_|BG_MOD_|MODIFIER_ACTIVE|MODIFIER_HOVER/i.test(key)) {
-            semanticColors2[key] = pair(modSubtle);
-          } else if (/^(BORDER_|DIVIDER_)/i.test(key)) {
-            semanticColors2[key] = pair(borderSubtle);
-          } else if (/BUTTON_FILLED_BRAND_BACKGROUND/i.test(key)) {
-            semanticColors2[key] = pair(accent);
-          }
-        }
-      }
-      if (tokenRef3?.RawColor && !isLight) {
-        for (var rawKey of Object.keys(tokenRef3.RawColor)) {
-          if (rawKey in rawColors2)
-            continue;
-          if (!/^(NEUTRAL|ASH|ONYX|DARK|CHARCOAL|SLATE|PLUM|PRIMARY|BLACK)_/i.test(rawKey))
-            continue;
-          var origVal = tokenRef3.RawColor[rawKey];
-          if (typeof origVal !== "string")
-            continue;
-          var cleanOrig = normalizeHex6(origVal, "");
-          if (!cleanOrig)
-            continue;
-          var { r, g: g2, b: b3 } = hexToRgb(cleanOrig);
-          var sat = Math.max(r, g2, b3) - Math.min(r, g2, b3);
-          var lum = (r * 299 + g2 * 587 + b3 * 114) / 1e3;
-          if (sat > 28 || lum > 72)
-            continue;
-          if (lum <= 16)
-            rawColors2[rawKey] = sunkenBg;
-          else if (lum <= 34)
-            rawColors2[rawKey] = chatBg;
-          else if (lum <= 50)
-            rawColors2[rawKey] = surfaceBg;
-          else
-            rawColors2[rawKey] = elevatedBg;
-        }
-      }
-    } catch (e) {
-    }
     var manifest = {
       spec: 2,
       name: look.name || "Theme Studio Look",
@@ -7799,27 +7786,25 @@
     var d = DEFAULT_DRAFT_LOOK.colors;
     var colors = {
       chatBg: pickFromRecord(sem, raw, [
+        "CHANNEL_BACKGROUND_DEFAULT",
         "BACKGROUND_BASE_LOW",
-        "CHAT_BACKGROUND_DEFAULT",
         "CHAT_BACKGROUND",
         "BACKGROUND_PRIMARY",
         "BG_BASE_PRIMARY",
         "BACKGROUND_MOBILE_PRIMARY"
       ], [
         "PRIMARY_600",
-        "PLUM_20",
-        "BLACK_500"
+        "PLUM_20"
       ], isLight, d.chatBg),
       surfaceBg: pickFromRecord(sem, raw, [
         "BACKGROUND_BASE_LOWER",
         "BACKGROUND_SECONDARY",
+        "CARD_BACKGROUND_DEFAULT",
         "CARD_PRIMARY_BG",
-        "BG_BASE_SECONDARY",
-        "BACKGROUND_MOBILE_SECONDARY"
+        "BG_BASE_SECONDARY"
       ], [
         "PRIMARY_630",
-        "PLUM_17",
-        "BLACK_600"
+        "PLUM_17"
       ], isLight, d.surfaceBg),
       elevatedBg: pickFromRecord(sem, raw, [
         "BACKGROUND_SURFACE_HIGH",
@@ -7828,32 +7813,34 @@
         "BG_SURFACE_OVERLAY",
         "BG_BASE_TERTIARY"
       ], [
-        "PRIMARY_700",
-        "PLUM_15",
-        "BLACK_660"
+        "PRIMARY_645",
+        "PLUM_15"
       ], isLight, d.elevatedBg),
       inputBg: pickFromRecord(sem, raw, [
+        "MOBILE_CHATINPUT_BACKGROUND_DEFAULT",
         "CHAT_INPUT_BACKGROUND",
         "CHAT_INPUT_CONTAINER_BACKGROUND",
         "CHANNELTEXTAREA_BACKGROUND",
         "REDESIGN_CHAT_INPUT_BACKGROUND",
-        "INPUT_BACKGROUND"
+        "INPUT_BACKGROUND_DEFAULT"
       ], [
-        "PRIMARY_700",
+        "PRIMARY_645",
         "PLUM_16"
       ], isLight, d.inputBg),
       accent: pickFromRecord(sem, raw, [
+        "BACKGROUND_BRAND",
         "BG_BRAND",
         "TEXT_BRAND",
-        "REDESIGN_BUTTON_PRIMARY_BACKGROUND",
+        "CONTROL_PRIMARY_BACKGROUND_DEFAULT",
         "TEXT_LINK"
       ], [
+        "BLURPLE_50",
         "BRAND_500",
         "BRAND_360"
       ], isLight, d.accent),
       textPrimary: pickFromRecord(sem, raw, [
-        "TEXT_NORMAL",
         "TEXT_DEFAULT",
+        "TEXT_NORMAL",
         "TEXT_PRIMARY",
         "HEADER_PRIMARY"
       ], [
@@ -7873,6 +7860,7 @@
       ], isLight, d.textMuted),
       mentionGlow: pickFromRecord(sem, raw, [
         "MENTION_FOREGROUND",
+        "BACKGROUND_BRAND",
         "BG_BRAND",
         "TEXT_BRAND"
       ], [
@@ -7892,7 +7880,7 @@
       wallpaper
     };
   }
-  var STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS, PROTECTED_SEMANTIC_RE;
+  var STUDIO_ACTIVE_THEME_ID, SIGNATURE_PRESETS;
   var init_themeEngine = __esm({
     "src/core/ultimate/themeEngine.ts"() {
       "use strict";
@@ -7901,7 +7889,6 @@
       init_async_to_generator();
       init_themes();
       init_preferences();
-      init_metro();
       init_colorMath();
       init_storage4();
       STUDIO_ACTIVE_THEME_ID = "studio://active";
@@ -7999,7 +7986,6 @@
           }
         }
       ];
-      PROTECTED_SEMANTIC_RE = /PROFILE_GRADIENT|USER_PROFILE|STATUS_|FEEDBACK_|DANGER|CRITICAL|POSITIVE|WARNING|SUCCESS|ONLINE|IDLE|DND|SPEAKING|NITRO|PREMIUM|BOOST|CREATOR_REVENUE|POLLS_|SPOILER_|AUTOMOD|VOICE_VIDEO|STAGE_/i;
     }
   });
 
@@ -12089,7 +12075,8 @@
       return node.map(filterGiftNodes).filter(Boolean);
     }
     var label = node?.props?.accessibilityLabel || node?.props?.label || "";
-    if (typeof label === "string" && GIFT_LABELS.test(label)) {
+    var hasMultipleChildren = Array.isArray(node?.props?.children) && node.props.children.length > 1;
+    if (!hasMultipleChildren && typeof label === "string" && GIFT_LABELS.test(label)) {
       return null;
     }
     if (node?.props?.children) {
@@ -16280,7 +16267,7 @@ Type: ${asset.type}`,
             uri: kettu_default
           },
           render: () => Promise.resolve().then(() => (init_General(), General_exports)),
-          useTrailing: () => `(${"Ultimate v1.3"})`
+          useTrailing: () => `(${"Ultimate v1.4"})`
         },
         {
           key: "KETTU_THEME_STUDIO",
@@ -16805,7 +16792,7 @@ Type: ${asset.type}`,
         alert([
           "Failed to load Kettu!\n",
           `Build Number: ${ClientInfoManager.getConstants().Build}`,
-          `Kettu: ${"Ultimate v1.3"}`,
+          `Kettu: ${"Ultimate v1.4"}`,
           stack || e?.toString?.()
         ].join("\n"));
       }
