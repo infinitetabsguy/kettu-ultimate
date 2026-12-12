@@ -1,7 +1,7 @@
 {
+  "version": "Ultimate v1.7",
+  "hash": "8cf26c356b83d382c74ce74c64a740aa08f81f8250060a661ae4727a5be82f30",
   "paths": [
-    "kettu.min.js",
-    "kettu.js"
-  ],
-  "version": "Ultimate v1.6"
+    "kettu.min.js"
+  ]
 }
