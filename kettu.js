@@ -7106,193 +7106,12 @@
     }
   });
 
-  // src/core/ultimate/wallpaperPicker.ts
-  function isValidWallpaperUri(url2) {
-    if (!url2 || typeof url2 !== "string")
-      return false;
-    return /^(https?:\/\/|file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
-  }
+  // src/core/ultimate/storage.ts
   function isLocalWallpaperUri(url2) {
     if (!url2 || typeof url2 !== "string")
       return false;
     return /^(file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
   }
-  function guessExtension(asset) {
-    var mime = (asset.type || "").toLowerCase();
-    if (mime.includes("png"))
-      return "png";
-    if (mime.includes("webp"))
-      return "webp";
-    if (mime.includes("gif"))
-      return "gif";
-    var name = (asset.fileName || asset.uri || "").toLowerCase();
-    if (name.endsWith(".png"))
-      return "png";
-    if (name.endsWith(".webp"))
-      return "webp";
-    if (name.endsWith(".gif"))
-      return "gif";
-    return "jpg";
-  }
-  function openNativeImagePicker() {
-    return _async_to_generator(function* () {
-      var rnImagePicker = findByProps("launchImageLibrary") ?? import_react_native18.NativeModules?.ImagePickerManager ?? import_react_native18.NativeModules?.ImagePicker;
-      if (rnImagePicker && typeof rnImagePicker.launchImageLibrary === "function") {
-        var response = yield new Promise((resolve, reject) => {
-          var settled = false;
-          var finish = (val) => {
-            if (settled)
-              return;
-            settled = true;
-            resolve(val);
-          };
-          var fail = (err) => {
-            if (settled)
-              return;
-            settled = true;
-            reject(err);
-          };
-          try {
-            var maybePromise = rnImagePicker.launchImageLibrary({
-              mediaType: "photo",
-              includeBase64: true,
-              selectionLimit: 1,
-              quality: 0.92
-            }, (res) => finish(res));
-            if (maybePromise && typeof maybePromise.then === "function") {
-              maybePromise.then(finish, fail);
-            }
-          } catch (e) {
-            fail(e);
-          }
-        });
-        if (!response || response.didCancel) {
-          return {
-            cancelled: true
-          };
-        }
-        if (response.errorCode && !response.assets?.length) {
-          throw new Error(response.errorMessage || response.errorCode);
-        }
-        var first = Array.isArray(response.assets) ? response.assets[0] : response;
-        if (first && (first.uri || first.base64)) {
-          return {
-            asset: {
-              uri: first.uri,
-              base64: first.base64,
-              type: first.type,
-              fileName: first.fileName
-            }
-          };
-        }
-        return {
-          cancelled: true
-        };
-      }
-      var docPicker = findByProps("pickSingle") ?? findByProps("pick", "isCancel") ?? import_react_native18.NativeModules?.RNDocumentPicker;
-      if (docPicker && (typeof docPicker.pickSingle === "function" || typeof docPicker.pick === "function")) {
-        try {
-          var imgType = docPicker.types?.images || "image/*";
-          var picked = typeof docPicker.pickSingle === "function" ? yield docPicker.pickSingle({
-            type: [
-              imgType
-            ],
-            copyTo: "cachesDirectory"
-          }) : yield docPicker.pick({
-            type: [
-              imgType
-            ],
-            copyTo: "cachesDirectory"
-          });
-          var item = Array.isArray(picked) ? picked[0] : picked;
-          if (item && (item.fileCopyUri || item.uri)) {
-            return {
-              asset: {
-                uri: item.fileCopyUri || item.uri,
-                type: item.type,
-                fileName: item.name
-              }
-            };
-          }
-          return {
-            cancelled: true
-          };
-        } catch (e) {
-          if (docPicker.isCancel?.(e) || /cancel/i.test(String(e?.message || e))) {
-            return {
-              cancelled: true
-            };
-          }
-          throw e;
-        }
-      }
-      throw new Error("Photo picker isn't available in this Discord version. You can still paste an image link below.");
-    })();
-  }
-  function cleanupOldWallpaper(previousUrl) {
-    return _async_to_generator(function* () {
-      if (!previousUrl || !NativeFileModule?.removeFile)
-        return;
-      var match = previousUrl.match(/(ultimate-wallpaper-\d+\.(?:jpg|jpeg|png|webp|gif))/i);
-      if (!match)
-        return;
-      try {
-        yield NativeFileModule.removeFile("documents", `pyoncord/${match[1]}`);
-      } catch (e) {
-      }
-    })();
-  }
-  function pickWallpaperFromGallery(previousUrl) {
-    return _async_to_generator(function* () {
-      var { asset, cancelled } = yield openNativeImagePicker();
-      if (cancelled || !asset)
-        return null;
-      var ext = guessExtension(asset);
-      var mime = asset.type || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
-      var fileName = `ultimate-wallpaper-${Date.now()}.${ext}`;
-      var base64Data = asset.base64;
-      if (!base64Data && asset.uri && NativeFileModule?.readFile) {
-        try {
-          base64Data = yield NativeFileModule.readFile(asset.uri, "base64");
-        } catch (e) {
-          if (asset.uri.startsWith("file://")) {
-            try {
-              base64Data = yield NativeFileModule.readFile(asset.uri.slice(7), "base64");
-            } catch (e2) {
-            }
-          }
-        }
-      }
-      if (base64Data && NativeFileModule?.writeFile) {
-        try {
-          var writtenPath = yield NativeFileModule.writeFile("documents", `pyoncord/${fileName}`, base64Data, "base64");
-          yield cleanupOldWallpaper(previousUrl);
-          var docsDir = NativeFileModule.getConstants?.()?.DocumentsDirPath || "";
-          var resolvedPath = typeof writtenPath === "string" && writtenPath.trim().length > 0 ? writtenPath.trim() : `${docsDir}/pyoncord/${fileName}`;
-          return resolvedPath.startsWith("file://") ? resolvedPath : `file://${resolvedPath}`;
-        } catch (e) {
-        }
-      }
-      if (base64Data) {
-        return `data:${mime};base64,${base64Data}`;
-      }
-      return asset.uri || null;
-    })();
-  }
-  var import_react_native18;
-  var init_wallpaperPicker = __esm({
-    "src/core/ultimate/wallpaperPicker.ts"() {
-      "use strict";
-      init_asyncIteratorSymbol();
-      init_promiseAllSettled();
-      init_async_to_generator();
-      init_modules();
-      init_metro();
-      import_react_native18 = __toESM(require_react_native());
-    }
-  });
-
-  // src/core/ultimate/storage.ts
   function initUltimateStorage() {
     return _async_to_generator(function* () {
       yield awaitStorage(ultimateStore);
@@ -7569,7 +7388,6 @@
       init_async_to_generator();
       init_storage();
       init_colorMath();
-      init_wallpaperPicker();
       DEFAULT_DRAFT_LOOK = {
         name: "Obsidian Glass",
         baseMode: "dark",
@@ -7610,6 +7428,192 @@
       B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
       LOOK_PREFIX = "KETTU-LOOK-v1:";
       VAULT_PREFIX = "KETTU-VAULT-v1:";
+    }
+  });
+
+  // src/core/ultimate/wallpaperPicker.ts
+  function isValidWallpaperUri(url2) {
+    if (!url2 || typeof url2 !== "string")
+      return false;
+    return /^(https?:\/\/|file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
+  }
+  function isLocalWallpaperUri2(url2) {
+    if (!url2 || typeof url2 !== "string")
+      return false;
+    return /^(file:\/\/|content:\/\/|data:image\/)/i.test(url2.trim());
+  }
+  function guessExtension(asset) {
+    var mime = (asset.type || "").toLowerCase();
+    if (mime.includes("png"))
+      return "png";
+    if (mime.includes("webp"))
+      return "webp";
+    if (mime.includes("gif"))
+      return "gif";
+    var name = (asset.fileName || asset.uri || "").toLowerCase();
+    if (name.endsWith(".png"))
+      return "png";
+    if (name.endsWith(".webp"))
+      return "webp";
+    if (name.endsWith(".gif"))
+      return "gif";
+    return "jpg";
+  }
+  function openNativeImagePicker() {
+    return _async_to_generator(function* () {
+      var rnImagePicker = findByProps("launchImageLibrary") ?? import_react_native18.NativeModules?.ImagePickerManager ?? import_react_native18.NativeModules?.ImagePicker;
+      if (rnImagePicker && typeof rnImagePicker.launchImageLibrary === "function") {
+        var response = yield new Promise((resolve, reject) => {
+          var settled = false;
+          var finish = (val) => {
+            if (settled)
+              return;
+            settled = true;
+            resolve(val);
+          };
+          var fail = (err) => {
+            if (settled)
+              return;
+            settled = true;
+            reject(err);
+          };
+          try {
+            var maybePromise = rnImagePicker.launchImageLibrary({
+              mediaType: "photo",
+              includeBase64: true,
+              selectionLimit: 1,
+              quality: 0.92
+            }, (res) => finish(res));
+            if (maybePromise && typeof maybePromise.then === "function") {
+              maybePromise.then(finish, fail);
+            }
+          } catch (e) {
+            fail(e);
+          }
+        });
+        if (!response || response.didCancel) {
+          return {
+            cancelled: true
+          };
+        }
+        if (response.errorCode && !response.assets?.length) {
+          throw new Error(response.errorMessage || response.errorCode);
+        }
+        var first = Array.isArray(response.assets) ? response.assets[0] : response;
+        if (first && (first.uri || first.base64)) {
+          return {
+            asset: {
+              uri: first.uri,
+              base64: first.base64,
+              type: first.type,
+              fileName: first.fileName
+            }
+          };
+        }
+        return {
+          cancelled: true
+        };
+      }
+      var docPicker = findByProps("pickSingle") ?? findByProps("pick", "isCancel") ?? import_react_native18.NativeModules?.RNDocumentPicker;
+      if (docPicker && (typeof docPicker.pickSingle === "function" || typeof docPicker.pick === "function")) {
+        try {
+          var imgType = docPicker.types?.images || "image/*";
+          var picked = typeof docPicker.pickSingle === "function" ? yield docPicker.pickSingle({
+            type: [
+              imgType
+            ],
+            copyTo: "cachesDirectory"
+          }) : yield docPicker.pick({
+            type: [
+              imgType
+            ],
+            copyTo: "cachesDirectory"
+          });
+          var item = Array.isArray(picked) ? picked[0] : picked;
+          if (item && (item.fileCopyUri || item.uri)) {
+            return {
+              asset: {
+                uri: item.fileCopyUri || item.uri,
+                type: item.type,
+                fileName: item.name
+              }
+            };
+          }
+          return {
+            cancelled: true
+          };
+        } catch (e) {
+          if (docPicker.isCancel?.(e) || /cancel/i.test(String(e?.message || e))) {
+            return {
+              cancelled: true
+            };
+          }
+          throw e;
+        }
+      }
+      throw new Error("Photo picker isn't available in this Discord version. You can still paste an image link below.");
+    })();
+  }
+  function cleanupOldWallpaper(previousUrl) {
+    return _async_to_generator(function* () {
+      if (!previousUrl || !NativeFileModule?.removeFile)
+        return;
+      var match = previousUrl.match(/(ultimate-wallpaper-\d+\.(?:jpg|jpeg|png|webp|gif))/i);
+      if (!match)
+        return;
+      try {
+        yield NativeFileModule.removeFile("documents", `pyoncord/${match[1]}`);
+      } catch (e) {
+      }
+    })();
+  }
+  function pickWallpaperFromGallery(previousUrl) {
+    return _async_to_generator(function* () {
+      var { asset, cancelled } = yield openNativeImagePicker();
+      if (cancelled || !asset)
+        return null;
+      var ext = guessExtension(asset);
+      var mime = asset.type || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
+      var fileName = `ultimate-wallpaper-${Date.now()}.${ext}`;
+      var base64Data = asset.base64;
+      if (!base64Data && asset.uri && NativeFileModule?.readFile) {
+        try {
+          base64Data = yield NativeFileModule.readFile(asset.uri, "base64");
+        } catch (e) {
+          if (asset.uri.startsWith("file://")) {
+            try {
+              base64Data = yield NativeFileModule.readFile(asset.uri.slice(7), "base64");
+            } catch (e2) {
+            }
+          }
+        }
+      }
+      if (base64Data && NativeFileModule?.writeFile) {
+        try {
+          var writtenPath = yield NativeFileModule.writeFile("documents", `pyoncord/${fileName}`, base64Data, "base64");
+          yield cleanupOldWallpaper(previousUrl);
+          var docsDir = NativeFileModule.getConstants?.()?.DocumentsDirPath || "";
+          var resolvedPath = typeof writtenPath === "string" && writtenPath.trim().length > 0 ? writtenPath.trim() : `${docsDir}/pyoncord/${fileName}`;
+          return resolvedPath.startsWith("file://") ? resolvedPath : `file://${resolvedPath}`;
+        } catch (e) {
+        }
+      }
+      if (base64Data) {
+        return `data:${mime};base64,${base64Data}`;
+      }
+      return asset.uri || null;
+    })();
+  }
+  var import_react_native18;
+  var init_wallpaperPicker = __esm({
+    "src/core/ultimate/wallpaperPicker.ts"() {
+      "use strict";
+      init_asyncIteratorSymbol();
+      init_promiseAllSettled();
+      init_async_to_generator();
+      init_modules();
+      init_metro();
+      import_react_native18 = __toESM(require_react_native());
     }
   });
 
@@ -9441,7 +9445,7 @@
       applyLookAndNotify(newLook, newLook.id, false);
     };
     var handleShareLook = (look) => {
-      var hasPrivatePhoto = isLocalWallpaperUri(look.wallpaper?.url);
+      var hasPrivatePhoto = isLocalWallpaperUri2(look.wallpaper?.url);
       var code = encodeLookShareCode(look);
       clipboard.setString(code);
       showToast(hasPrivatePhoto ? `Copied "${look.name}" colors! (Your private gallery photo stays on your phone)` : `Copied "${look.name}" share code! Paste it in chat`, findAssetId("CopyIcon"));
@@ -9504,7 +9508,7 @@
     var blurVal = Math.round(draft.wallpaper?.blur ?? 6);
     var opacityPct = Math.round((draft.wallpaper?.opacity ?? 0.45) * 100);
     var wallpaperUrl = draft.wallpaper?.url?.trim() || "";
-    var usingGalleryWallpaper = isLocalWallpaperUri(wallpaperUrl);
+    var usingGalleryWallpaper = isLocalWallpaperUri2(wallpaperUrl);
     return /* @__PURE__ */ jsx(ErrorBoundary, {
       children: /* @__PURE__ */ jsxs(import_react_native21.View, {
         style: styles3.root,
@@ -16599,7 +16603,7 @@ Type: ${asset.type}`,
                     label: /* @__PURE__ */ jsx(TextInput, {
                       defaultValue: loaderConfig.customLoadUrl.url,
                       size: "md",
-                      onChange: (v2) => loaderConfig.customLoadUrl.url = v2,
+                      onChange: (v2) => loaderConfig.customLoadUrl.url = v2.trim(),
                       placeholder: "http://localhost:4040/kettu.js",
                       label: Strings.PUPU_URL
                     })
@@ -17333,12 +17337,12 @@ Type: ${asset.type}`,
         yield (init_caches(), __toCommonJS(caches_exports)).initMetroCache();
         (init_src(), __toCommonJS(src_exports)).default();
       } catch (e) {
-        var { ClientInfoManager } = (init_modules(), __toCommonJS(modules_exports));
+        var { NativeClientInfoModule: NativeClientInfoModule2 } = (init_modules(), __toCommonJS(modules_exports));
         var stack = e instanceof Error ? e.stack : void 0;
         console.log(stack ?? e?.toString?.() ?? e);
         alert([
           "Failed to load Kettu!\n",
-          `Build Number: ${ClientInfoManager.getConstants().Build}`,
+          `Build Number: ${NativeClientInfoModule2?.getConstants?.()?.Build ?? "unknown"}`,
           `Kettu: ${"Ultimate v1.5"}`,
           stack || e?.toString?.()
         ].join("\n"));
